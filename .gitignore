@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 원저자 코드와 대용량 데이터 (각자 setup 스크립트로 받음)
+stage2_ran/external/
+
+# 실험 산출물 (용량 큼) - 요약 csv/json/png만 커밋
+results/**/raw/
+*.npz
+*.mat
+ray_results/
+tensorboard-logs/
+hist/
+
+.DS_Store
