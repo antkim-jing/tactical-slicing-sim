@@ -77,6 +77,7 @@ def run(policies, load, runs, seed):
         miss = np.array([f(r) < r for r in reqs])           # runs x 4
         out[name] = {
             "hp_unmet_rate": float(miss[:, HIGH_PRIO].mean() * 100),
+            "normal_unmet_rate": float(miss[:, ~HIGH_PRIO].mean() * 100),
             "per_service_unmet": dict(zip(SERVICES, (miss.mean(0) * 100).round(2).tolist())),
         }
     out["_mean_required_rbg"] = float(np.mean([r.sum() for r in reqs]))
@@ -122,17 +123,21 @@ def main():
         "Non-slicing": no_slicing,
         "Static [2,4,17,4]": make_static([2, 4, 17, 4]),
         "Static [3,4,16,4]": make_static([3, 4, 16, 4]),
+        "Static [4,5,16,2]": make_static([4, 5, 16, 2]),  # 고우선순위 95% 예약형
         "Priority dynamic": priority_dynamic,
     }
     summary = {}
     for load in UES:
         vals = {p: [] for p in policies}
+        nvals = {p: [] for p in policies}
         for s in range(a.seeds):
             r = run(policies, load, a.runs, seed=s)
             for p in policies:
                 vals[p].append(r[p]["hp_unmet_rate"])
+                nvals[p].append(r[p]["normal_unmet_rate"])
         summary[load] = {p: {"mean": float(np.mean(v)), "std": float(np.std(v, ddof=1)),
-                             "min": float(np.min(v)), "max": float(np.max(v))} for p, v in vals.items()}
+                             "min": float(np.min(v)), "max": float(np.max(v)),
+                             "normal_unmet_mean": float(np.mean(nvals[p]))} for p, v in vals.items()}
     with open(os.path.join(a.out, "mc_summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     plot(summary, os.path.join(a.out, "mc_hp_unmet.png"))
@@ -140,7 +145,8 @@ def main():
     for load, d in summary.items():
         print(f"[{load}]")
         for p, v in d.items():
-            print(f"  {p:18s} 평균 {v['mean']:5.1f}  표준편차 {v['std']:4.1f}  범위 {v['min']:.1f}~{v['max']:.1f}")
+            print(f"  {p:18s} 평균 {v['mean']:5.1f}  표준편차 {v['std']:4.1f}  범위 {v['min']:.1f}~{v['max']:.1f}"
+                  f"   | 일반 서비스 미충족 {v['normal_unmet_mean']:5.1f}")
 
 
 if __name__ == "__main__":
