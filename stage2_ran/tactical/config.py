@@ -45,6 +45,22 @@ SLICES = {
 SLICE_NAMES = list(SLICES)
 HIGH_PRIORITY = np.array([SLICES[s]["priority"] == 1 for s in SLICE_NAMES])
 
+# ---------------------------------------------------------------- 링크 방향·전력
+# 전술 트래픽은 상향(단말 -> 기지국) 위주라 상향링크로 모의한다 (docs/02 3.3절).
+# 2.6 GHz NR n41 은 TDD 라 상·하향 채널이 같아 QuaDRiGa 채널 파일을 그대로 쓴다.
+LINK = "uplink"          # "downlink" 로 바꾸면 원저자 하향 모델(기지국 100 W)
+UE_TX_POWER_W = 0.2      # 23 dBm, 3GPP 단말 전력등급 3 (TS 38.101-1)
+# RB당 잡음전력 = kTB x 기지국 잡음지수 5 dB (ITU-R M.2412 평가 가정의 기지국 NF)
+#   k = 1.38e-23, T = 290 K, B = 100 MHz / 135 RB = 0.74 MHz  ->  약 9.4e-15 W (-110.3 dBm)
+#   (원저자 하향 모델의 1e-13 W 는 근거가 밝혀져 있지 않아, 상향은 물리식으로 계산)
+NOISE_FIGURE_DB = 5.0
+NOISE_W = 1.380649e-23 * 290 * (BANDWIDTH_HZ / NUM_RBS) * 10 ** (NOISE_FIGURE_DB / 10)
+# 기지국 수신 안테나 이득. 채널 파일은 원저자 설정대로 무지향(0 dBi) 안테나로 만들었으므로 링크 버짓에서 더한다.
+#   8 dBi = 3GPP TR 38.901 Table 7.3-1 안테나 소자 최대 이득(G_E,max). 단말은 0 dBi.
+BS_RX_GAIN_DBI = 8.0
+BS_RX_GAIN = 10 ** (BS_RX_GAIN_DBI / 10)
+UL_REF_RBS = 10          # 리셋 직후 배정 정보가 없을 때 관측용 SE 계산에 쓰는 RB 수 (135 RB / 단말 13대)
+
 # ---------------------------------------------------------------- 부하 조건
 # 슬라이스별 총 트래픽(Mbps)은 몬테카를로(4.2절)와 같게 두고, UE 25대 상한 안에서 노드 수를 정함.
 #   몬테카를로 총량: 정상 C2 8x0.7, UxV 8x0.9, ISR 4x12, AIoT 40x0.15
@@ -57,7 +73,9 @@ LOADS = {
     "high":   {"ues": {"C2": 5, "UxV_Control": 5, "ISR_Video": 12, "AIoT_Sensor": 3},
                "total_mbps": {"C2": 11.2, "UxV_Control": 14.4, "ISR_Video": 144.0, "AIoT_Sensor": 18.0}},
 }
-TRAFFIC_SCALE = 2.08  # 셀 반경 500 m 채널 용량(약 326 Mbps) / 몬테카를로 용량(156.6 Mbps), 3-4 단계 측정값
+# 상향링크 모델에서 반경 500 m 채널 용량이 몬테카를로 용량(156.6 Mbps)과 비슷하게 나와(124~215 Mbps)
+# 트래픽을 부풀리지 않고 논문 4.2절 값을 그대로 쓴다. (하향 모델 때는 2.08 이었음)
+TRAFFIC_SCALE = 1.0
 
 # ---------------------------------------------------------------- 에피소드 배정
 # 0~99 학습(정상·고부하 무작위 반반), 100~109 학습 중 평가, 110~129 시험(정상), 130~149 시험(고부하)
@@ -79,9 +97,11 @@ def episode_plan(seed: int = 2026) -> dict:
 NUM_EPISODES = 150
 
 # ---------------------------------------------------------------- 스펙트럼 효율 매핑
-# 절단 섀넌 (3GPP TR 36.942 Annex A, Table A.1 DL): 0 (SINR < -10 dB),
-# alpha*log2(1+SINR), 최대 ThrMAX. ThrMAX 는 NR 256QAM 최고 MCS (TS 38.214 Table 5.1.3.1-2, 7.4063).
-TS_ALPHA = 0.6
+# 절단 섀넌 (3GPP TR 36.942 Annex A): 0 (SINR < -10 dB), alpha*log2(1+SINR), 최대 ThrMAX.
+#   alpha 는 링크 방향에 따라 Table A.1(DL) 0.6, Table A.2(UL) 0.4.
+#   ThrMAX 는 NR 256QAM 최고 MCS 효율 7.4063 (TS 38.214 Table 5.1.3.1-2, NR 상향도 256QAM 지원).
+#   (TR 36.942 UL 표의 ThrMAX 4.4 는 LTE 상향 기준이라 NR 값으로 바꿈)
+TS_ALPHA = 0.6 if LINK == "downlink" else 0.4
 TS_SINR_MIN_DB = -10.0
 TS_THR_MAX = 7.4063
 

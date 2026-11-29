@@ -5,7 +5,11 @@
   (버려진 패킷은 요구 지연보다 오래 기다린 패킷이라 위반으로 셈. 이걸 빼면 손실이 클수록
    남은 패킷 지연이 오히려 짧아 보이는 착시가 생김)
 - 처리량: 실제 전송량(pkt_effective_thr x 메시지 크기)의 100 ms 이동평균 < 요구값 이면 위반.
-  단, 보낼 데이터가 없던 UE는 만족으로 봄 (원저자와 같은 규칙)
+  단, 이번 step 이나 직전 step 에 버퍼가 비어 있던 UE는 만족으로 봄 (원저자 intent_drift_calc 와
+  같은 규칙: 버퍼가 비었다는 것은 들어온 트래픽을 모두 보냈다는 뜻이라 요구 처리량을 '요청'하지 않은 상태)
+  ※ 처음에는 '최근 100 ms 안에 데이터가 있었으면 판정'으로 했는데, 이러면 제공 트래픽이 요구값과
+    같을 때(배율 1.0) 무작위 도착 변동만으로도 이동평균이 요구값 아래로 내려가 위반이 절반쯤 잡혀
+    원저자 규칙으로 맞춤
 
 슬라이스 위반률 = 그 슬라이스 UE-step 중 위반 비율
 고우선순위 위반률 = C2·UxV 위반률의 평균 (몬테카를로와 같은 서비스 단위 평균)
@@ -47,7 +51,8 @@ def episode_metrics(hist_path: str) -> dict:
             if p["name"] == "latency":
                 bad |= (lat[:, ues] > p["value"]) | (drop[:, ues] > 0)
             elif p["name"] == "throughput":
-                had_data = _moving_avg((occ[:, ues] > 0).astype(float), WINDOW) > 0
+                busy = occ[:, ues] > 0
+                had_data = busy & np.vstack([busy[:1], busy[:-1]])   # 이번·직전 step 모두 버퍼에 데이터
                 bad |= had_data & (_moving_avg(thr, WINDOW) < p["value"])
         v = float(bad.mean() * 100)
         viol.append(v)
