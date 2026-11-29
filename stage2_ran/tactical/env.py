@@ -11,6 +11,7 @@ from mobilities.simple import SimpleMobility  # noqa: E402
 from sixg_radio_mgmt import MARLCommEnv  # noqa: E402
 from traffics.mult_slice import MultSliceTraffic  # noqa: E402
 
+from . import config as C  # noqa: E402
 from .association import TacticalAssociation  # noqa: E402
 from .channel import TacticalQuadrigaChannel  # noqa: E402
 
@@ -20,6 +21,8 @@ def install_env_config():
     os.makedirs(os.path.join(NAHUM, "env_config"), exist_ok=True)
     text = open(os.path.join(HERE, "env_config", "tactical.yml"), encoding="utf-8").read()
     text = text.replace("hist_root_path: ./", f"hist_root_path: {NAHUM}/")
+    text = text.replace("bandwidths: [100000000.0]", f"bandwidths: [{C.BANDWIDTH_HZ}]")
+    text = text.replace("num_available_rbs: [135]", f"num_available_rbs: [{C.NUM_RBS}]")
     with open(os.path.join(NAHUM, "env_config", "tactical.yml"), "w", encoding="utf-8") as f:
         f.write(text)
 

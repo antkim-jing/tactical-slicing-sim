@@ -23,8 +23,12 @@ class TacticalAssociation(MultSliceAssociation):
 
     def _model(self, name):
         s = C.SLICES[name]
+        # 처리량 요구값은 트래픽과 같은 배율을 곱한다. 트래픽만 키우면 ISR 처럼 요구값=제공량인 슬라이스가
+        # 패킷을 27% 잃어도 '요구 12 Mbps 이상 전송'으로 충족 판정되는 문제가 생긴다 (docs/02 6.7절).
+        # 지연 요구값은 그대로 둔다.
         params = {
-            f"par{i + 1}": {"name": p, "value": v, "unit": u, "operator": self.expectation_params[op]}
+            f"par{i + 1}": {"name": p, "value": v * C.TRAFFIC_SCALE if p == "throughput" else v,
+                            "unit": u, "operator": self.expectation_params[op]}
             for i, (p, v, u, op) in enumerate(s["intents"])
         }
         model = {

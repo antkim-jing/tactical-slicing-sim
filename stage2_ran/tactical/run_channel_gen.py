@@ -42,9 +42,18 @@ def channel_file(ep):
     return os.path.join(GEN, "results", C.SCENARIO, "freq_channel", f"assoc_{ep}", "ep_0", "target_cell_power.mat")
 
 
-def is_done(ep):
-    """변환까지 끝난 파일만 완료로 본다 (중간에 끊긴 파일은 다시 만든다)."""
+def radius_file(ep):
+    return os.path.join(os.path.dirname(channel_file(ep)), "radius_m.txt")
+
+
+def is_done(ep, radius):
+    """변환까지 끝났고 같은 셀 반경으로 만든 파일만 완료로 본다.
+
+    중간에 끊긴 파일, 반경 기록이 없거나 다른 반경으로 만든 파일(예: 예전 500 m)은 다시 만든다.
+    """
     try:
+        if open(radius_file(ep)).read().strip() != str(radius):
+            return False
         with h5py.File(channel_file(ep), "r") as f:
             return isinstance(f["target_cell_power"], h5py.Dataset)
     except Exception:
@@ -77,18 +86,20 @@ def generate(ep, radius, min_dist, seed):
         raise RuntimeError(f"Octave 오류 (로그: {log.name})")
     subprocess.run([sys.executable, os.path.join(HERE, "..", "channel", "convert_octave_h5.py"),
                     os.path.dirname(channel_file(ep))], check=True, stdout=subprocess.DEVNULL)
+    with open(radius_file(ep), "w") as f:
+        f.write(str(radius))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", type=int, required=True)
     ap.add_argument("--end", type=int, required=True)
-    ap.add_argument("--radius", type=int, default=500, help="셀 반경 m (원저자 250, 우리 500)")
-    ap.add_argument("--min-dist", type=int, default=35, help="기지국-UE 최소 거리 m (원저자 35)")
+    ap.add_argument("--radius", type=int, default=C.CELL_RADIUS_M, help="셀 반경 m (기본: config.CELL_RADIUS_M)")
+    ap.add_argument("--min-dist", type=int, default=C.MIN_DIST_M, help="기지국-UE 최소 거리 m (원저자 35)")
     ap.add_argument("--seed", type=int, default=10)
     a = ap.parse_args()
     prepare_simu()
-    todo = [ep for ep in range(a.start, a.end + 1) if not is_done(ep)]
+    todo = [ep for ep in range(a.start, a.end + 1) if not is_done(ep, a.radius)]
     print(f"에피소드 {a.start}~{a.end}: 완료 {a.end - a.start + 1 - len(todo)}개, 남은 {len(todo)}개 "
           f"(셀 반경 {a.radius} m)", flush=True)
     t0 = time.time()

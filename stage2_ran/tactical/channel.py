@@ -70,7 +70,7 @@ class TacticalQuadrigaChannel(QuadrigaChannel):
                 self.file.close()
             self.file = h5py.File(f"{self.channels_path}assoc_{assoc}/ep_{ep}/target_cell_power.mat", "r")
         gain = np.array(self.file["target_cell_power"][step_number, :, :, :, :])
-        gain = np.squeeze(gain.transpose())                        # (UE, RB)
+        gain = np.squeeze(gain.transpose())[:, :C.NUM_RBS]         # (UE, RB), 채널 파일은 135 RB
 
         if C.LINK == "downlink":                                   # 원저자 방식 (비교용)
             sinr = (self.transmission_power / self.num_available_rbs[0]) * gain / self.thermal_noise_power
