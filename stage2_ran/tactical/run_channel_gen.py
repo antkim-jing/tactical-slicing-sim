@@ -1,11 +1,10 @@
 """Octave + QuaDRiGa 로 전술 시나리오 채널을 생성하고 원저자 형식으로 변환한다.
 
-팀원이 에피소드 번호를 나눠서 돌릴 수 있게 했다. 같은 번호는 누가 돌려도 같은 채널이 나온다
-(에피소드 번호마다 난수 시드를 고정).
+- 에피소드 하나씩 생성하고, 이미 만들어진 에피소드는 건너뛴다 (중간에 끊겨도 같은 명령으로 이어서 실행)
+- 에피소드 번호마다 난수 시드가 고정이라 누가 어디서 돌려도 같은 채널이 나온다 (팀원 분담 가능)
 
 사용법 (저장소 최상위에서, gen_scenarios 실행 후):
-  python -m stage2_ran.tactical.run_channel_gen --start 0 --end 9
-  python -m stage2_ran.tactical.run_channel_gen --start 0 --end 9 --radius 1000
+  python -m stage2_ran.tactical.run_channel_gen --start 110 --end 149
 """
 import argparse
 import os
@@ -13,20 +12,22 @@ import subprocess
 import sys
 import time
 
+import h5py
+
 from . import config as C
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEN = os.path.join(HERE, "..", "external", "nahum", "mult_slice_channel_generation")
-QUADRIGA = os.path.join(HERE, "..", "external", "quadriga", "quadriga_src")
+QUADRIGA = os.path.abspath(os.path.join(HERE, "..", "external", "quadriga", "quadriga_src"))
 
 TEMPLATE = """function [config] = {fname}()
 config = mult_slice();
 config.scenario_name = '{scenario}';
 config.root_path_velocities = "../associations/data/{scenario}/";
-config.assoc_initial_episode = {start};
-config.assoc_final_episode = {end};
+config.assoc_initial_episode = {ep};
+config.assoc_final_episode = {ep};
 config.eps_per_assoc = 1;
-config.assoc_single_episode = {start}:{end};
+config.assoc_single_episode = {ep};
 config.seed = {seed};
 config.plot_track = false;
 config.plot_beam_footprint = false;
@@ -37,6 +38,47 @@ end
 """
 
 
+def channel_file(ep):
+    return os.path.join(GEN, "results", C.SCENARIO, "freq_channel", f"assoc_{ep}", "ep_0", "target_cell_power.mat")
+
+
+def is_done(ep):
+    """변환까지 끝난 파일만 완료로 본다 (중간에 끊긴 파일은 다시 만든다)."""
+    try:
+        with h5py.File(channel_file(ep), "r") as f:
+            return isinstance(f["target_cell_power"], h5py.Dataset)
+    except Exception:
+        return False
+
+
+def prepare_simu():
+    sim_path = os.path.join(GEN, "simu_octave.m")
+    if not os.path.isfile(sim_path):
+        sys.exit("먼저 'bash stage2_ran/channel/patch_for_octave.sh' 를 실행하세요.")
+    sim = open(sim_path).read()
+    marker = "for association_number=config.assoc_initial_episode:config.assoc_final_episode\n"
+    if "rng(config.seed + association_number)" not in sim:
+        sim = sim.replace(marker, marker + "    rng(config.seed + association_number);\n")
+        open(sim_path, "w").write(sim)
+
+
+def generate(ep, radius, min_dist, seed):
+    fname = f"tactical_run_{ep}"
+    with open(os.path.join(GEN, "configs", f"{fname}.m"), "w") as f:
+        f.write(TEMPLATE.format(fname=fname, scenario=C.SCENARIO, ep=ep, seed=seed,
+                                radius=radius, min_dist=min_dist))
+    os.makedirs(os.path.join(GEN, "logs"), exist_ok=True)
+    with open(os.path.join(GEN, "logs", f"octave_ep{ep}.log"), "w") as log:
+        r = subprocess.run(["octave", "--no-gui", "--quiet", "--eval",
+                            f"addpath(genpath('{QUADRIGA}')); config_name='{fname}'; simu_octave"],
+                           cwd=GEN, stdout=log, stderr=subprocess.STDOUT)
+    os.remove(os.path.join(GEN, "configs", f"{fname}.m"))
+    if r.returncode != 0:
+        raise RuntimeError(f"Octave 오류 (로그: {log.name})")
+    subprocess.run([sys.executable, os.path.join(HERE, "..", "channel", "convert_octave_h5.py"),
+                    os.path.dirname(channel_file(ep))], check=True, stdout=subprocess.DEVNULL)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", type=int, required=True)
@@ -45,34 +87,17 @@ def main():
     ap.add_argument("--min-dist", type=int, default=35, help="기지국-UE 최소 거리 m (원저자 35)")
     ap.add_argument("--seed", type=int, default=10)
     a = ap.parse_args()
-    if not os.path.isfile(os.path.join(GEN, "simu_octave.m")):
-        sys.exit("먼저 'bash stage2_ran/channel/patch_for_octave.sh' 를 실행하세요.")
-
-    # 여러 개를 동시에 돌려도 겹치지 않게 실행 범위마다 설정 파일을 따로 만든다
-    fname = f"tactical_run_{a.start}_{a.end}"
-    with open(os.path.join(GEN, "configs", f"{fname}.m"), "w") as f:
-        f.write(TEMPLATE.format(fname=fname, scenario=C.SCENARIO, start=a.start, end=a.end, seed=a.seed,
-                                radius=a.radius, min_dist=a.min_dist))
-    # 에피소드마다 같은 난수에서 시작하도록 시드 고정 (분담 실행 재현성)
-    sim = open(os.path.join(GEN, "simu_octave.m")).read()
-    marker = "for association_number=config.assoc_initial_episode:config.assoc_final_episode\n"
-    if "rng(config.seed + association_number)" not in sim:
-        sim = sim.replace(marker, marker + "    rng(config.seed + association_number);\n")
-        open(os.path.join(GEN, "simu_octave.m"), "w").write(sim)
-
-    cmd = ["octave", "--no-gui", "--quiet", "--eval",
-           f"addpath(genpath('{QUADRIGA}')); config_name='{fname}'; simu_octave"]
-    t = time.time()
-    print(f"채널 생성: 에피소드 {a.start}~{a.end}, 셀 반경 {a.radius} m ...", flush=True)
-    log = open(os.path.join(GEN, f"octave_{a.start}_{a.end}.log"), "w")
-    r = subprocess.run(cmd, cwd=GEN, stdout=log, stderr=subprocess.STDOUT)
-    if r.returncode != 0:
-        sys.exit(f"Octave 오류 (로그: {log.name})")
-    for ep in range(a.start, a.end + 1):
-        subprocess.run([sys.executable, os.path.join(HERE, "..", "channel", "convert_octave_h5.py"),
-                        os.path.join(GEN, "results", C.SCENARIO, "freq_channel", f"assoc_{ep}")], check=True)
-    n = a.end - a.start + 1
-    print(f"완료: {n}개, {time.time() - t:.0f}초 (개당 {(time.time() - t) / n:.0f}초)")
+    prepare_simu()
+    todo = [ep for ep in range(a.start, a.end + 1) if not is_done(ep)]
+    print(f"에피소드 {a.start}~{a.end}: 완료 {a.end - a.start + 1 - len(todo)}개, 남은 {len(todo)}개 "
+          f"(셀 반경 {a.radius} m)", flush=True)
+    t0 = time.time()
+    for i, ep in enumerate(todo, 1):
+        t = time.time()
+        generate(ep, a.radius, a.min_dist, a.seed)
+        left = (time.time() - t0) / i * (len(todo) - i)
+        print(f"  ep {ep} 완료 ({time.time() - t:.0f}초)  [{i}/{len(todo)}, 남은 예상 {left / 60:.0f}분]", flush=True)
+    print("끝")
 
 
 if __name__ == "__main__":
