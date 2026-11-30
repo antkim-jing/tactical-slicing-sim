@@ -34,6 +34,8 @@ config.plot_beam_footprint = false;
 config.show_progress_bars = false;
 config.max_bs_radius = {radius};
 config.center_frequency = {fc};
+config.bs_height = {bs_h};
+config.scenario = '{chan}';
 config.min_dist_ue_bs = {min_dist};
 end
 """
@@ -48,7 +50,8 @@ def params_file(ep):
 
 
 def params_text(radius):
-    return f"radius_m={radius} carrier_hz={C.CARRIER_FREQ_HZ:.0f}"
+    return (f"radius_m={radius} carrier_hz={C.CARRIER_FREQ_HZ:.0f} "
+            f"bs_height_m={C.BS_HEIGHT_M} scenario={C.CHANNEL_SCENARIO}")
 
 
 def is_done(ep, radius):
@@ -71,8 +74,19 @@ def prepare_simu():
         sys.exit("먼저 'bash stage2_ran/channel/patch_for_octave.sh' 를 실행하세요.")
     sim = open(sim_path).read()
     marker = "for association_number=config.assoc_initial_episode:config.assoc_final_episode\n"
+    changed = False
     if "rng(config.seed + association_number)" not in sim:
         sim = sim.replace(marker, marker + "    rng(config.seed + association_number);\n")
+        changed = True
+    # 기지국 높이: QuaDRiGa 기본 배치는 25 m. 설정값(config.bs_height)이 있으면 그 높이로 바꾼다.
+    gen_line = "layout = qd_layout.generate('hexagonal', config.num_cells, config.inter_site_distance, tx_antenna, config.num_sectors);\n"
+    height_line = "        if isfield(config, 'bs_height'); layout.tx_position(3,:) = config.bs_height; end\n"
+    if height_line not in sim:
+        if gen_line not in sim:
+            sys.exit("simu_octave.m 에서 layout 생성 줄을 찾지 못했어요. patch_for_octave.sh 를 다시 실행하세요.")
+        sim = sim.replace(gen_line, gen_line + height_line)
+        changed = True
+    if changed:
         open(sim_path, "w").write(sim)
 
 
@@ -80,7 +94,8 @@ def generate(ep, radius, min_dist, seed):
     fname = f"tactical_run_{ep}"
     with open(os.path.join(GEN, "configs", f"{fname}.m"), "w") as f:
         f.write(TEMPLATE.format(fname=fname, scenario=C.SCENARIO, ep=ep, seed=seed,
-                                radius=radius, min_dist=min_dist, fc=f"{C.CARRIER_FREQ_HZ:.6g}"))
+                                radius=radius, min_dist=min_dist, fc=f"{C.CARRIER_FREQ_HZ:.6g}",
+                                bs_h=C.BS_HEIGHT_M, chan=C.CHANNEL_SCENARIO))
     os.makedirs(os.path.join(GEN, "logs"), exist_ok=True)
     with open(os.path.join(GEN, "logs", f"octave_ep{ep}.log"), "w") as log:
         r = subprocess.run(["octave", "--no-gui", "--quiet", "--eval",
@@ -106,7 +121,7 @@ def main():
     prepare_simu()
     todo = [ep for ep in range(a.start, a.end + 1) if not is_done(ep, a.radius)]
     print(f"에피소드 {a.start}~{a.end}: 완료 {a.end - a.start + 1 - len(todo)}개, 남은 {len(todo)}개 "
-          f"(셀 반경 {a.radius} m, {C.CARRIER_FREQ_HZ / 1e9:.2f} GHz)", flush=True)
+          f"(셀 반경 {a.radius} m, {C.CARRIER_FREQ_HZ / 1e9:.2f} GHz, 기지국 {C.BS_HEIGHT_M} m, {C.CHANNEL_SCENARIO.split('_')[-1]})", flush=True)
     t0 = time.time()
     for i, ep in enumerate(todo, 1):
         t = time.time()
