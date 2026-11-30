@@ -23,6 +23,7 @@ def install_env_config():
     text = text.replace("hist_root_path: ./", f"hist_root_path: {NAHUM}/")
     text = text.replace("bandwidths: [100000000.0]", f"bandwidths: [{C.BANDWIDTH_HZ}]")
     text = text.replace("num_available_rbs: [135]", f"num_available_rbs: [{C.NUM_RBS}]")
+    text = text.replace("carrier_frequencies: [2600000000.0]", f"carrier_frequencies: [{C.CARRIER_FREQ_HZ}]")
     with open(os.path.join(NAHUM, "env_config", "tactical.yml"), "w", encoding="utf-8") as f:
         f.write(text)
 

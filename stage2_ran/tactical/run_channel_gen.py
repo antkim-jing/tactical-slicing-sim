@@ -33,6 +33,7 @@ config.plot_track = false;
 config.plot_beam_footprint = false;
 config.show_progress_bars = false;
 config.max_bs_radius = {radius};
+config.center_frequency = {fc};
 config.min_dist_ue_bs = {min_dist};
 end
 """
@@ -42,17 +43,21 @@ def channel_file(ep):
     return os.path.join(GEN, "results", C.SCENARIO, "freq_channel", f"assoc_{ep}", "ep_0", "target_cell_power.mat")
 
 
-def radius_file(ep):
-    return os.path.join(os.path.dirname(channel_file(ep)), "radius_m.txt")
+def params_file(ep):
+    return os.path.join(os.path.dirname(channel_file(ep)), "channel_params.txt")
+
+
+def params_text(radius):
+    return f"radius_m={radius} carrier_hz={C.CARRIER_FREQ_HZ:.0f}"
 
 
 def is_done(ep, radius):
-    """변환까지 끝났고 같은 셀 반경으로 만든 파일만 완료로 본다.
+    """변환까지 끝났고 같은 셀 반경·주파수로 만든 파일만 완료로 본다.
 
-    중간에 끊긴 파일, 반경 기록이 없거나 다른 반경으로 만든 파일(예: 예전 500 m)은 다시 만든다.
+    중간에 끊긴 파일, 기록이 없거나 다른 조건으로 만든 파일(예: 예전 500 m, 2.6 GHz)은 다시 만든다.
     """
     try:
-        if open(radius_file(ep)).read().strip() != str(radius):
+        if open(params_file(ep)).read().strip() != params_text(radius):
             return False
         with h5py.File(channel_file(ep), "r") as f:
             return isinstance(f["target_cell_power"], h5py.Dataset)
@@ -75,7 +80,7 @@ def generate(ep, radius, min_dist, seed):
     fname = f"tactical_run_{ep}"
     with open(os.path.join(GEN, "configs", f"{fname}.m"), "w") as f:
         f.write(TEMPLATE.format(fname=fname, scenario=C.SCENARIO, ep=ep, seed=seed,
-                                radius=radius, min_dist=min_dist))
+                                radius=radius, min_dist=min_dist, fc=f"{C.CARRIER_FREQ_HZ:.6g}"))
     os.makedirs(os.path.join(GEN, "logs"), exist_ok=True)
     with open(os.path.join(GEN, "logs", f"octave_ep{ep}.log"), "w") as log:
         r = subprocess.run(["octave", "--no-gui", "--quiet", "--eval",
@@ -86,8 +91,8 @@ def generate(ep, radius, min_dist, seed):
         raise RuntimeError(f"Octave 오류 (로그: {log.name})")
     subprocess.run([sys.executable, os.path.join(HERE, "..", "channel", "convert_octave_h5.py"),
                     os.path.dirname(channel_file(ep))], check=True, stdout=subprocess.DEVNULL)
-    with open(radius_file(ep), "w") as f:
-        f.write(str(radius))
+    with open(params_file(ep), "w") as f:
+        f.write(params_text(radius))
 
 
 def main():
@@ -101,7 +106,7 @@ def main():
     prepare_simu()
     todo = [ep for ep in range(a.start, a.end + 1) if not is_done(ep, a.radius)]
     print(f"에피소드 {a.start}~{a.end}: 완료 {a.end - a.start + 1 - len(todo)}개, 남은 {len(todo)}개 "
-          f"(셀 반경 {a.radius} m)", flush=True)
+          f"(셀 반경 {a.radius} m, {C.CARRIER_FREQ_HZ / 1e9:.2f} GHz)", flush=True)
     t0 = time.time()
     for i, ep in enumerate(todo, 1):
         t = time.time()

@@ -118,7 +118,7 @@ def main():
     data = {
         "meta": {
             "num_rbs": C.NUM_RBS, "rbs_per_rbg": C.RBS_PER_RBG, "bandwidth_mhz": C.BANDWIDTH_HZ / 1e6,
-            "radius_m": C.CELL_RADIUS_M, "link": C.LINK,
+            "radius_m": C.CELL_RADIUS_M, "link": C.LINK, "carrier_ghz": C.CARRIER_FREQ_HZ / 1e9,
             "slices": [{"name": n, "label": SLICE_LABELS[n], "req": _req_text(n),
                         "high_priority": bool(C.HIGH_PRIORITY[i]),
                         "max_wait_ms": C.SLICES[n]["buffer_latency"]}

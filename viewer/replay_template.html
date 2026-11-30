@@ -109,7 +109,7 @@ let E = null, T = 1000, t = 0, playing = false, last = 0, acc = 0, sel = null;
 const cols = [];
 const DEFAULTS = [["non_slicing"], ["static_B", "static_A", "static_E"], ["ppo", "priority_dynamic"]];
 
-$("cfg").textContent = `기지국 1개 · 반경 ${M.radius_m} m · ${M.link === "uplink" ? "상향링크" : "하향링크"} · ${M.bandwidth_mhz} MHz (${M.num_rbs} RB, RBG ${M.rbs_per_rbg} RB) · 1 ms 단위 기록`;
+$("cfg").textContent = `기지국 1개 · 반경 ${M.radius_m} m · ${M.link === "uplink" ? "상향링크" : "하향링크"} · ${M.carrier_ghz ? M.carrier_ghz.toFixed(2) + " GHz · " : ""}${M.bandwidth_mhz} MHz (${M.num_rbs} RB, RBG ${M.rbs_per_rbg} RB) · 1 ms 단위 기록`;
 $("legend").innerHTML = SL.map((s, i) => `<span><b style="background:${COLORS[i]};${["", "clip-path:polygon(50% 0,100% 100%,0 100%)", "transform:rotate(45deg) scale(.8)", "border-radius:50%"][i]}"></b>${esc(s.label)} · ${esc(s.req)}${s.high_priority ? " · 고우선" : ""}</span>`).join("")
   + `<span>● 전송 흐름 · ▮ 버퍼 지연 · <span style="color:var(--alert)">○ 위반 · ×폐기</span></span>`;
 $("ep").innerHTML = D.episodes.map((e, i) => `<option value="${i}">${e.episode}번 · ${e.load === "high" ? "고부하 (돌파 단계)" : "정상 (접적 전)"} · 단말 ${e.ues.length}대</option>`).join("");
