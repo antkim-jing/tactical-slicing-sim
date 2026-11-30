@@ -22,3 +22,7 @@ logs/
 
 # 시각화 뷰어 결과물 (데이터를 넣어 만든 HTML, 수 MB)
 viewer/out/
+
+# PPO 학습 부산물 (모델 zip 은 공유를 위해 올림)
+results/stage4/tb/
+results/stage4/models/*/checkpoints/
