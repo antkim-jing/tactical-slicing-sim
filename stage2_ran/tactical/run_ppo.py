@@ -81,7 +81,10 @@ def test(a):
             obs, _ = env.reset(seed=seed, options={"initial_episode": ep})
             for _ in range(C.NUM_STEPS):
                 obs, *_ = env.step(agent.step(obs))
-            m = episode_metrics(f"{NAHUM}/hist/tactical/{agent_name}/ep_{ep}.npz")
+            path = f"{NAHUM}/hist/tactical/{agent_name}/ep_{ep}.npz"
+            m = episode_metrics(path)
+            if not (seed == 0 and ep in {110, 130}) and os.path.exists(path):
+                os.remove(path)   # 기록은 재생 뷰어용(110·130, 시드 0)만 남김 (디스크 보호)
             row = {"episode": ep, "load": plan[ep][1], "seed": seed, "policy": a.policy_name,
                    "hp_violation": m["hp_violation"], "normal_violation": m["normal_violation"],
                    "qos_satisfaction": m["qos_satisfaction"], "resource_utilization": m["resource_utilization"]}

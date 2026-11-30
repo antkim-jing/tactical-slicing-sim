@@ -42,16 +42,32 @@ def run_one(policy, ep, seed):
     obs, _ = env.reset(seed=seed, options={"initial_episode": ep})
     for _ in range(C.NUM_STEPS):
         obs, *_ = env.step(policy.step(obs))
-    return episode_metrics(f"{NAHUM}/hist/tactical/{agent_name}/ep_{ep}.npz")
+    path = f"{NAHUM}/hist/tactical/{agent_name}/ep_{ep}.npz"
+    m = episode_metrics(path)
+    drop_hist(path, ep, seed)
+    return m
+
+
+# 실행 기록(hist)은 1번에 20~27 MB 라 모두 남기면 수십 GB 가 된다 (2026-12-01 디스크 가득 참 사고).
+# 지표를 뽑은 뒤 지우고, 재생 뷰어에 쓸 에피소드(시드 0)만 남긴다.
+KEEP_HIST = {110, 130}
+
+
+def drop_hist(path, ep, seed):
+    if not (seed == 0 and ep in KEEP_HIST) and os.path.exists(path):
+        os.remove(path)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--episodes", required=True)
+    ap.add_argument("--keep-hist", default="110,130", help="실행 기록을 남길 에피소드 (시드 0만, 재생 뷰어용)")
     ap.add_argument("--seeds", type=int, default=1)
     ap.add_argument("--policies", default="all")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
+    KEEP_HIST.clear()
+    KEEP_HIST.update(int(x) for x in a.keep_hist.split(",") if x)
     plan = C.episode_plan()
     pols = all_baselines()
     if a.policies != "all":
