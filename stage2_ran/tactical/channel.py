@@ -11,6 +11,7 @@
    배정받지 않은 RB 의 값(관측용)은 이번 스텝 배정 단말들의 평균 RB 수 n_ref 로 나눈 값으로 채운다.
    2.6 GHz(NR n41)는 TDD 라 상·하향 채널이 같다(채널 상호성). 그래서 채널 파일은 그대로 쓴다.
 2) 절단 섀넌 (3GPP TR 36.942 Annex A, 상향 Table A.2 의 alpha 0.4) 으로 SINR -> 스펙트럼 효율 변환.
+3) TDD 상향 시간 비율(config.UL_TIME_FRACTION, 40%)을 곱해 평균 전송 효율로 쓴다.
 
 잡음전력은 kTB x 기지국 잡음지수 5 dB 로 계산한다 (config.NOISE_W, 약 9.4e-15 W/RB).
 """
@@ -84,5 +85,5 @@ class TacticalQuadrigaChannel(QuadrigaChannel):
         else:                                                      # 리셋 직후: 배정 정보 없음
             alloc = np.zeros_like(gain)
             n_ref = C.UL_REF_RBS
-        self.spectral_efficiencies = uplink_se(gain, alloc, n_ref)
+        self.spectral_efficiencies = uplink_se(gain, alloc, n_ref) * C.UL_TIME_FRACTION  # TDD 상향 시간 비율
         return np.array([self.spectral_efficiencies])

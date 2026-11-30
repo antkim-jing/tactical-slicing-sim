@@ -33,6 +33,7 @@ def episode_stats(ep):
     else:
         sinr = (TX_POWER / C.NUM_RBS) * g[:, :, active] / NOISE
     se_ts = C.truncated_shannon(sinr)
+    ul = C.UL_TIME_FRACTION if C.LINK == "uplink" else 1.0   # TDD 상향 시간 비율
     se_sh = np.log2(1 + sinr)
     outage = (10 * np.log10(sinr) < C.TS_SINR_MIN_DB).mean()
     req = a["hist_slice_req"][0]
@@ -41,8 +42,8 @@ def episode_stats(ep):
     db = 10 * np.log10(sinr)
     return {
         "sinr_db_p10_50_90": np.percentile(db, [10, 50, 90]).round(1).tolist(),
-        "cap_shannon": se_sh.mean() * C.BANDWIDTH_HZ / 1e6,
-        "cap_truncated": se_ts.mean() * C.BANDWIDTH_HZ / 1e6,
+        "cap_shannon": se_sh.mean() * C.BANDWIDTH_HZ / 1e6 * ul,
+        "cap_truncated": se_ts.mean() * C.BANDWIDTH_HZ / 1e6 * ul,
         "offered": offered,
         "outage": outage,
     }
