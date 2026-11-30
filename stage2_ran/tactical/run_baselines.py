@@ -57,9 +57,28 @@ def main():
     if a.policies != "all":
         pols = [p for p in pols if p.name in a.policies.split(",")]
     rows = []
+    # 중간에 멈춰도 이어서 돌릴 수 있게: 이미 저장된 (에피소드, 시드, 정책)은 건너뛴다
+    if a.out and os.path.exists(a.out):
+        with open(a.out, newline="") as f:
+            rows = list(csv.DictReader(f))
+        print(f"이어하기: 이미 저장된 결과 {len(rows)}줄")
+    done = {(int(r["episode"]), int(r["seed"]), r["policy"]) for r in rows}
+
+    def save():
+        if not a.out or not rows:
+            return
+        os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+        keys = list(rows[-1])
+        with open(a.out, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=keys)
+            w.writeheader()
+            w.writerows(rows)
+
     for ep in parse_eps(a.episodes):
         for seed in range(a.seeds):
             for p in pols:
+                if (ep, seed, p.name) in done:
+                    continue
                 t = time.time()
                 m = run_one(p, ep, seed)
                 row = {"episode": ep, "load": plan[ep][1], "seed": seed, "policy": p.name,
@@ -72,12 +91,8 @@ def main():
                 print(f"ep {ep} {plan[ep][1]:6s} s{seed} {p.name:17s} 고우선위반 {m['hp_violation']:5.1f}%  "
                       f"일반위반 {m['normal_violation']:5.1f}%  QoS충족 {m['qos_satisfaction']:5.1f}%  "
                       f"({time.time() - t:.0f}s)", flush=True)
+                save()   # 한 줄 끝날 때마다 저장
     if a.out:
-        os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-        with open(a.out, "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
         print("저장:", a.out)
 
 
