@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전술 5G 슬라이싱 재생기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations replay shown to colleagues and a thesis committee
+   IDEA a tactical C2 situation display: dark plot boards, one per allocation policy, on one shared clock
+   PICTURE three synchronised cell maps (gNB, units by slice, packet flow, buffers, violations) with RB bars
+   COLOUR night navy board fixed in both themes, slice colours red/amber/cyan/green, white ink, signal pink for violations
+   TYPE IBM Plex Sans KR for everything, tabular figures in readouts
+   LAYOUT top bar, three equal boards across, transport bar with violation strips, unit comparison table; stacks under 900px */
+:root{color-scheme:dark;--bg:#0b1d2e;--panel:#10273d;--line:#24425f;--ink:#eef4f8;--mute:#9fb3c6;--alert:#ff4f7b;--warn:#ffb020;--ok:#4fd1a5}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans KR","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1500px;margin:0 auto;padding:14px max(2vw,16px) 28px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(20px,2.2vw,28px);line-height:1.1;margin:0;letter-spacing:-.02em;font-weight:700}
+.sub{color:var(--mute);font-size:13px}
+.grow{flex:1}
+select,button{font:inherit;font-size:15px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:0 10px}
+button{cursor:pointer;min-width:44px}
+button:hover,select:hover{border-color:#4a7299}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.clock{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700;color:var(--warn);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);padding:10px 0}
+.legend b{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px}
+.boards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.board select{width:100%;font-weight:600}
+.map{position:relative;aspect-ratio:1/1;width:100%}
+.map canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.rbrow{display:flex;height:22px;border-radius:4px;overflow:hidden;background:#1a3550}
+.rbrow span{height:100%}
+.rblab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.score div{background:#0d2236;border-radius:6px;padding:6px 8px}
+.score small{display:block;color:var(--mute);font-size:13px}
+.score strong{font-size:20px;font-variant-numeric:tabular-nums}
+.slv{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;font-size:13px;align-items:center}
+.slv i{height:6px;border-radius:3px;background:#1a3550;position:relative;overflow:hidden}
+.slv i u{position:absolute;inset:0 auto 0 0;background:var(--alert)}
+.slv em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--mute);text-align:right;min-width:4.5em}
+.transport{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.track{display:flex;flex-direction:column;gap:3px}
+input[type=range]{width:100%;accent-color:var(--warn);height:28px;margin:0}
+.strip{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.strip canvas{width:100%;height:12px;border-radius:2px;background:#0d2236}
+.detail{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.detail h2{font-size:17px;margin:0 0 6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:600}
+td.bad{color:var(--alert);font-weight:700}td.ok{color:var(--ok);font-weight:700}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+@media(max-width:900px){.boards{grid-template-columns:minmax(0,1fr)}.map{max-width:520px;margin:0 auto}.transport{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>전술 5G 슬라이싱 재생기</h1><div class="sub" id="cfg"></div></div>
+  <div class="grow"></div>
+  <label class="sub" for="ep">에피소드</label><select id="ep"></select>
+  <div class="clock" id="clock">t = 0 ms</div>
+</header>
+<div class="legend" id="legend"></div>
+<p class="note" id="ainote" style="margin:0 0 10px"></p>
+<div class="boards" id="boards"></div>
+<div class="transport">
+  <div class="btns">
+    <button id="b0" title="처음으로">⏮</button>
+    <button id="bm" title="1 ms 뒤로">−1</button>
+    <button id="bp" title="재생 / 일시정지" style="min-width:84px">재생</button>
+    <button id="bn" title="1 ms 앞으로">+1</button>
+    <select id="spd" title="재생 속도" aria-label="재생 속도">
+      <option value="0.02">×0.02</option><option value="0.05">×0.05</option><option value="0.1" selected>×0.1</option>
+      <option value="0.25">×0.25</option><option value="1">×1 (실시간)</option></select>
+  </div>
+  <div class="track">
+    <input type="range" id="t" min="0" max="999" value="0" aria-label="시간 (ms)">
+    <div id="strips"></div>
+  </div>
+</div>
+<div class="detail">
+  <h2 id="dh">단말을 클릭하면 세 정책에서의 상태를 나란히 비교해요</h2>
+  <div class="sub" id="ds"></div>
+  <div class="scroll"><table id="dt"></table></div>
+  <p class="note">점 하나는 전송된 데이터 약 0.2 Mbit를 나타내요(패킷을 하나씩 추적한 것이 아니라 1 ms마다 기록된 전송량을 그림으로 바꾼 것). 단말 옆 막대는 버퍼 대기 지연이 폐기 한도에 얼마나 찼는지, 분홍 테두리는 그 순간 요구조건 위반, ×는 최근 150 ms 안의 패킷 폐기예요. 위반 띠의 분홍은 고우선(C2·UxV) 위반, 주황은 일반(ISR·AIoT) 위반이 있던 시점이에요. 누적 위반률은 0 ms부터 지금까지의 값이라 끝까지 재생하면 실험 결과표와 같아져요.</p>
+</div>
+</div>
+<script>
+{
+const D = /*__REPLAY_DATA__*/null;
+const COLORS = ["#ff5d5d", "#ffb020", "#34c6f4", "#4fd1a5"];
+const SHAPES = ["sq", "tri", "dia", "dot"];
+const BIT_PER_DOT = 0.2, TRAVEL = 120, DROP_SHOW = 150, AVG = 100;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const M = D.meta, SL = M.slices;
+let E = null, T = 1000, t = 0, playing = false, last = 0, acc = 0, sel = null;
+const cols = [];
+const DEFAULTS = [["non_slicing"], ["static_B", "static_A", "static_E"], ["ppo", "priority_dynamic"]];
+
+$("cfg").textContent = `기지국 1개 · 반경 ${M.radius_m} m · ${M.link === "uplink" ? "상향링크" : "하향링크"} · ${M.bandwidth_mhz} MHz (${M.num_rbs} RB, RBG ${M.rbs_per_rbg} RB) · 1 ms 단위 기록`;
+$("legend").innerHTML = SL.map((s, i) => `<span><b style="background:${COLORS[i]};${["", "clip-path:polygon(50% 0,100% 100%,0 100%)", "transform:rotate(45deg) scale(.8)", "border-radius:50%"][i]}"></b>${esc(s.label)} · ${esc(s.req)}${s.high_priority ? " · 고우선" : ""}</span>`).join("")
+  + `<span>● 전송 흐름 · ▮ 버퍼 지연 · <span style="color:var(--alert)">○ 위반 · ×폐기</span></span>`;
+$("ep").innerHTML = D.episodes.map((e, i) => `<option value="${i}">${e.episode}번 · ${e.load === "high" ? "고부하 (돌파 단계)" : "정상 (접적 전)"} · 단말 ${e.ues.length}대</option>`).join("");
+
+function prep(e) {
+  // per policy: dot emission times per UE, cumulative violation counts per slice, 100 ms throughput average
+  const n = e.ues.length;
+  for (const k in e.policies) {
+    const P = e.policies[k];
+    if (P._ready) continue;
+    P.emit = []; P.cum = []; P.avg = [];
+    for (let u = 0; u < n; u++) {
+      const em = []; let a = 0;
+      for (let s = 0; s < T; s++) { a += P.thr[s][u] / 1000; while (a >= BIT_PER_DOT) { a -= BIT_PER_DOT; em.push(s); } }
+      P.emit.push(em);
+    }
+    const run = new Float64Array(n);
+    for (let s = 0; s < T; s++) {
+      const row = new Float64Array(n);
+      for (let u = 0; u < n; u++) { run[u] += P.thr[s][u]; if (s >= AVG) run[u] -= P.thr[s - AVG][u]; row[u] = run[u] / Math.min(s + 1, AVG); }
+      P.avg.push(row);
+    }
+    const c = SL.map(() => 0);
+    for (let s = 0; s < T; s++) {
+      e.ues.forEach((ue, u) => { c[ue.slice] += P.bad[s][u]; });
+      P.cum.push(c.slice());
+    }
+    P.hpStrip = []; P.nStrip = [];
+    for (let s = 0; s < T; s++) {
+      let hp = 0, nm = 0;
+      e.ues.forEach((ue, u) => { if (P.bad[s][u]) { if (SL[ue.slice].high_priority) hp = 1; else nm = 1; } });
+      P.hpStrip.push(hp); P.nStrip.push(nm);
+    }
+    P._ready = true;
+  }
+  e.perSlice = SL.map((_, i) => e.ues.filter(u => u.slice === i).length);
+}
+
+function rates(e, P, s) {
+  const v = SL.map((_, i) => e.perSlice[i] ? P.cum[s][i] / (e.perSlice[i] * (s + 1)) * 100 : null);
+  const mean = a => { const b = a.filter(x => x !== null); return b.length ? b.reduce((x, y) => x + y, 0) / b.length : 0; };
+  return { v, hp: mean(v.filter((_, i) => SL[i].high_priority)), nm: mean(v.filter((_, i) => !SL[i].high_priority)), qos: 100 - mean(v) };
+}
+
+function buildBoards() {
+  const keys = Object.keys(E.policies);
+  const pick = DEFAULTS.map(list => list.find(k => keys.includes(k)) || keys[0]);
+  $("boards").innerHTML = [0, 1, 2].map(i => `<section class="board">
+    <select id="pol${i}" aria-label="정책 ${i + 1}">${keys.map(k => `<option value="${k}"${k === pick[i] ? " selected" : ""}>${esc(E.policies[k].label)}</option>`).join("")}</select>
+    <div class="map"><canvas id="cv${i}"></canvas></div>
+    <div class="rblab"><span>슬라이스별 RB (이번 1 ms)</span><span id="rbn${i}"></span></div>
+    <div class="rbrow" id="rb${i}"></div>
+    <div class="score"><div><small>고우선 위반</small><strong id="hp${i}"></strong></div><div><small>일반 위반</small><strong id="nm${i}"></strong></div><div><small>QoS 충족</small><strong id="qs${i}"></strong></div></div>
+    <div class="slv" id="sv${i}"></div></section>`).join("");
+  cols.length = 0;
+  for (let i = 0; i < 3; i++) {
+    const cv = $("cv" + i);
+    cols.push({ key: pick[i], cv });
+    $("pol" + i).addEventListener("change", ev => { cols[i].key = ev.target.value; drawStrips(); render(); });
+    cv.addEventListener("click", ev => clickMap(i, ev));
+  }
+  $("ainote").textContent = keys.includes("ppo") ? "" : "AI(PPO)는 학습이 끝나면 세 번째 칸에 들어와요. 지금은 규칙 기반 우선순위 동적 정책을 넣어 두었어요. 칸마다 위쪽 목록에서 비교할 정책을 바꿀 수 있어요.";
+  const ro = new ResizeObserver(() => { cols.forEach(c => { const r = c.cv.getBoundingClientRect(), d = devicePixelRatio || 1; c.cv.width = r.width * d; c.cv.height = r.height * d; }); drawStrips(); render(); });
+  cols.forEach(c => ro.observe(c.cv));
+}
+
+function drawStrips() {
+  $("strips").innerHTML = cols.map((c, i) => `<div class="strip"><span>${esc(E.policies[c.key].label.split(/ [\[(]/)[0])}</span><canvas id="st${i}" width="1000" height="12"></canvas></div>`).join("");
+  cols.forEach((c, i) => {
+    const P = E.policies[c.key], g = $("st" + i).getContext("2d");
+    for (let s = 0; s < T; s++) {
+      if (P.hpStrip[s]) { g.fillStyle = "#ff4f7b"; g.fillRect(s, 0, 1, 12); }
+      else if (P.nStrip[s]) { g.fillStyle = "#c9871a"; g.fillRect(s, 3, 1, 6); }
+    }
+  });
+}
+
+function geom(cv) {
+  const W = cv.width, H = cv.height, R = Math.min(W, H) / 2 - 14 * (devicePixelRatio || 1);
+  return { W, H, cx: W / 2, cy: H / 2, k: R / M.radius_m };
+}
+
+function marker(g, shape, x, y, r) {
+  g.beginPath();
+  if (shape === "sq") g.rect(x - r, y - r, 2 * r, 2 * r);
+  else if (shape === "tri") { g.moveTo(x, y - r * 1.2); g.lineTo(x + r * 1.1, y + r * .9); g.lineTo(x - r * 1.1, y + r * .9); g.closePath(); }
+  else if (shape === "dia") { g.moveTo(x, y - r * 1.25); g.lineTo(x + r * 1.25, y); g.lineTo(x, y + r * 1.25); g.lineTo(x - r * 1.25, y); g.closePath(); }
+  else g.arc(x, y, r, 0, 7);
+}
+
+function drawMap(c) {
+  const P = E.policies[c.key], g = c.cv.getContext("2d"), G = geom(c.cv), d = devicePixelRatio || 1, s = t;
+  g.clearRect(0, 0, G.W, G.H);
+  g.strokeStyle = "#2a4b6b"; g.lineWidth = d; g.setLineDash([3 * d, 4 * d]);
+  for (const r of [100, 200, M.radius_m]) { g.beginPath(); g.arc(G.cx, G.cy, r * G.k, 0, 7); g.stroke(); }
+  g.setLineDash([]);
+  g.fillStyle = "#6f8aa3"; g.font = `${12 * d}px IBM Plex Sans KR, sans-serif`; g.textAlign = "center";
+  g.fillText("100 m", G.cx, G.cy - 100 * G.k - 4 * d); g.fillText(`${M.radius_m} m`, G.cx, G.cy - M.radius_m * G.k - 4 * d);
+  const pts = E.ues.map((_, u) => [G.cx + E.pos[s][u][0] * G.k, G.cy - E.pos[s][u][1] * G.k]);
+  E.ues.forEach((ue, u) => {
+    const [x, y] = pts[u];
+    g.strokeStyle = COLORS[ue.slice] + "33"; g.lineWidth = d; g.beginPath(); g.moveTo(x, y); g.lineTo(G.cx, G.cy); g.stroke();
+    g.fillStyle = COLORS[ue.slice];
+    for (const e0 of P.emit[u]) {
+      if (e0 > s) break;
+      const f = (s - e0) / TRAVEL; if (f >= 1) continue;
+      g.beginPath(); g.arc(x + (G.cx - x) * f, y + (G.cy - y) * f, 2.4 * d, 0, 7); g.fill();
+    }
+  });
+  g.fillStyle = "#eef4f8"; g.beginPath(); g.roundRect(G.cx - 26 * d, G.cy - 15 * d, 52 * d, 30 * d, 5 * d); g.fill();
+  g.fillStyle = "#0b1d2e"; g.font = `700 ${11 * d}px IBM Plex Sans KR, sans-serif`; g.fillText("gNB", G.cx, G.cy - 1 * d); g.font = `${10 * d}px IBM Plex Sans KR, sans-serif`; g.fillText("지휘차량", G.cx, G.cy + 11 * d);
+  E.ues.forEach((ue, u) => {
+    const [x, y] = pts[u], r = 6.5 * d, maxw = SL[ue.slice].max_wait_ms;
+    if (sel === u) { g.strokeStyle = "#ffffff"; g.lineWidth = 2 * d; g.setLineDash([4 * d, 3 * d]); g.beginPath(); g.arc(x, y, 17 * d, 0, 7); g.stroke(); g.setLineDash([]); }
+    marker(g, SHAPES[ue.slice], x, y, r); g.fillStyle = COLORS[ue.slice]; g.fill();
+    g.lineWidth = (P.bad[s][u] ? 3 : 1) * d; g.strokeStyle = P.bad[s][u] ? "#ff4f7b" : "#0b1d2e"; g.stroke();
+    const fill = Math.min(1, P.lat[s][u] / maxw);
+    g.fillStyle = "#0d2236"; g.fillRect(x + 10 * d, y - 8 * d, 4 * d, 16 * d);
+    g.fillStyle = fill > .5 ? "#ff4f7b" : fill > .2 ? "#ffb020" : "#9fb3c6"; g.fillRect(x + 10 * d, y + 8 * d - 16 * d * fill, 4 * d, 16 * d * fill);
+    let dropped = false; for (let k = Math.max(0, s - DROP_SHOW); k <= s; k++) if (P.drop[k][u] > 0) { dropped = true; break; }
+    if (dropped) { g.fillStyle = "#ff4f7b"; g.font = `700 ${15 * d}px sans-serif`; g.fillText("×", x - 13 * d, y - 8 * d); }
+  });
+}
+
+function render() {
+  if (!E) return;
+  $("clock").textContent = `t = ${t} ms`;
+  $("t").value = t;
+  cols.forEach((c, i) => {
+    const P = E.policies[c.key];
+    drawMap(c);
+    const per = SL.map(() => 0); E.ues.forEach((ue, u) => per[ue.slice] += P.rb[t][u]);
+    const used = per.reduce((a, b) => a + b, 0);
+    $("rb" + i).innerHTML = per.map((v, k) => `<span style="width:${v / M.num_rbs * 100}%;background:${COLORS[k]}" title="${esc(SL[k].label)} ${v} RB"></span>`).join("");
+    $("rbn" + i).textContent = `${per.join(" / ")} · 사용 ${used}/${M.num_rbs}`;
+    const r = rates(E, P, t);
+    $("hp" + i).textContent = r.hp.toFixed(1) + "%"; $("nm" + i).textContent = r.nm.toFixed(1) + "%"; $("qs" + i).textContent = r.qos.toFixed(1) + "%";
+    $("hp" + i).style.color = r.hp > 1 ? "var(--alert)" : "var(--ok)";
+    $("sv" + i).innerHTML = SL.map((s, k) => E.perSlice[k] ? `<span>${esc(s.name.split("_")[0])}</span><i><u style="width:${Math.min(100, r.v[k])}%"></u></i><em>위반 ${r.v[k].toFixed(1)}%</em>` : "").join("");
+  });
+  detail();
+}
+
+function detail() {
+  if (sel === null) { $("dt").innerHTML = ""; $("ds").textContent = ""; return; }
+  const ue = E.ues[sel], s = SL[ue.slice], p = E.pos[t][sel], dist = Math.hypot(p[0], p[1]);
+  $("dh").textContent = `${ue.id} · ${s.label}`;
+  $("ds").textContent = `요구조건 ${s.req} · 보내려는 트래픽 ${ue.offered_mbps} Mbps · 이동속도 ${ue.speed_kmh} km/h · 지금 거리 ${dist.toFixed(0)} m`;
+  $("dt").innerHTML = `<tr><th>정책</th><th>배정 RB</th><th>스펙트럼 효율</th><th>전송량 (100 ms 평균)</th><th>버퍼 지연</th><th>최근 150 ms 폐기</th><th>지금 상태</th></tr>` +
+    cols.map(c => {
+      const P = E.policies[c.key]; let dr = 0;
+      for (let k = Math.max(0, t - DROP_SHOW); k <= t; k++) dr += P.drop[k][sel];
+      const bad = P.bad[t][sel];
+      return `<tr><td>${esc(P.label)}</td><td>${P.rb[t][sel]}</td><td>${P.se[t][sel].toFixed(1)} bit/s/Hz</td><td>${P.avg[t][sel].toFixed(1)} Mbps</td><td>${P.lat[t][sel]} ms</td><td>${dr}개</td><td class="${bad ? "bad" : "ok"}">${bad ? "요구 미충족" : "충족"}</td></tr>`;
+    }).join("");
+}
+
+function clickMap(i, ev) {
+  const c = cols[i], r = c.cv.getBoundingClientRect(), d = devicePixelRatio || 1, G = geom(c.cv);
+  const mx = (ev.clientX - r.left) * d, my = (ev.clientY - r.top) * d;
+  let best = null, bd = 22 * d;
+  E.ues.forEach((_, u) => { const x = G.cx + E.pos[t][u][0] * G.k, y = G.cy - E.pos[t][u][1] * G.k, q = Math.hypot(x - mx, y - my); if (q < bd) { bd = q; best = u; } });
+  sel = best; render();
+}
+
+function loadEpisode(i) {
+  E = D.episodes[i]; T = E.pos.length; prep(E);
+  $("t").max = T - 1;
+  buildBoards();
+  // open on the first moment where the boards disagree about a high-priority violation
+  const k = cols.map(c => E.policies[c.key].hpStrip);
+  let start = 0; for (let s = 50; s < T; s++) if (k.some(a => a[s]) && !k.every(a => a[s])) { start = Math.max(0, s - 40); break; }
+  t = start; sel = E.ues.findIndex(u => u.slice === 0); drawStrips(); render();
+}
+
+function tick(now) {
+  if (playing) {
+    acc += (now - last) * Number($("spd").value); last = now;
+    const step = Math.floor(acc); if (step > 0) { acc -= step; t = Math.min(T - 1, t + step); render(); if (t >= T - 1) setPlay(false); }
+  }
+  requestAnimationFrame(tick);
+}
+function setPlay(v) { playing = v; last = performance.now(); acc = 0; $("bp").textContent = v ? "일시정지" : "재생"; }
+
+$("ep").addEventListener("change", ev => loadEpisode(Number(ev.target.value)));
+$("t").addEventListener("input", ev => { t = Number(ev.target.value); render(); });
+$("bp").addEventListener("click", () => { if (t >= T - 1) t = 0; setPlay(!playing); });
+$("b0").addEventListener("click", () => { t = 0; render(); });
+$("bm").addEventListener("click", () => { setPlay(false); t = Math.max(0, t - 1); render(); });
+$("bn").addEventListener("click", () => { setPlay(false); t = Math.min(T - 1, t + 1); render(); });
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "SELECT") return;
+  if (ev.key === " ") { ev.preventDefault(); $("bp").click(); }
+  if (ev.key === "ArrowRight") $("bn").click();
+  if (ev.key === "ArrowLeft") $("bm").click();
+});
+const startEp = Math.max(0, D.episodes.findIndex(e => e.load === "high"));
+$("ep").value = startEp; loadEpisode(startEp);
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setPlay(true);
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

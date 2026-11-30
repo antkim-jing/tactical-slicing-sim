@@ -29,23 +29,21 @@ def _moving_avg(x, w):
     return (c[t] - c[lo]) / (t - lo)[:, None]
 
 
-def episode_metrics(hist_path: str) -> dict:
-    h = np.load(hist_path, allow_pickle=True)
+def violation_matrix(h) -> dict:
+    """(step, UE) 위반 여부를 슬라이스별로 돌려준다: {슬라이스 이름: (UE 번호 배열, bool[T, n])}.
+
+    episode_metrics 와 시각화 뷰어(export_replay)가 같은 판정을 쓰도록 한 곳에 둔다.
+    """
     su = h["slice_ue_assoc"][0]
     req = h["slice_req"][0]
     lat = h["buffer_latencies"]                     # (T, UE) step = ms
     occ = h["buffer_occupancies"]
-    inc, drop, sent = h["pkt_incoming"], h["dropped_pkts"], h["pkt_effective_thr"]
-    rb = h["sched_decision"][:, 0]                  # (T, UE, RB)
-    out = {"slice": {}}
-    viol = []
-    used = (rb.sum(axis=2) * (occ > 0)).sum(axis=1)
-    out["resource_utilization"] = float(used.mean() / C.NUM_RBS * 100)
+    drop, sent = h["dropped_pkts"], h["pkt_effective_thr"]
+    out = {}
     for s, name in enumerate(C.SLICE_NAMES):
         ues = su[s].nonzero()[0]
         r = req[f"slice_{s}"]
-        msg = r["ues"]["message_size"]
-        thr = sent[:, ues] * msg / 1e6               # Mbps
+        thr = sent[:, ues] * r["ues"]["message_size"] / 1e6               # Mbps
         bad = np.zeros((lat.shape[0], len(ues)), bool)
         for p in r["parameters"].values():
             if p["name"] == "latency":
@@ -54,6 +52,26 @@ def episode_metrics(hist_path: str) -> dict:
                 busy = occ[:, ues] > 0
                 had_data = busy & np.vstack([busy[:1], busy[:-1]])   # 이번·직전 step 모두 버퍼에 데이터
                 bad |= had_data & (_moving_avg(thr, WINDOW) < p["value"])
+        out[name] = (ues, bad)
+    return out
+
+
+def episode_metrics(hist_path: str) -> dict:
+    h = np.load(hist_path, allow_pickle=True)
+    req = h["slice_req"][0]
+    lat = h["buffer_latencies"]
+    occ = h["buffer_occupancies"]
+    inc, drop, sent = h["pkt_incoming"], h["dropped_pkts"], h["pkt_effective_thr"]
+    rb = h["sched_decision"][:, 0]                  # (T, UE, RB)
+    out = {"slice": {}}
+    viol = []
+    used = (rb.sum(axis=2) * (occ > 0)).sum(axis=1)
+    out["resource_utilization"] = float(used.mean() / C.NUM_RBS * 100)
+    vm = violation_matrix(h)
+    for s, name in enumerate(C.SLICE_NAMES):
+        ues, bad = vm[name]
+        r = req[f"slice_{s}"]
+        thr = sent[:, ues] * r["ues"]["message_size"] / 1e6
         v = float(bad.mean() * 100)
         viol.append(v)
         out["slice"][name] = {

@@ -19,3 +19,6 @@ hist/
 
 # 실행 로그
 logs/
+
+# 시각화 뷰어 결과물 (데이터를 넣어 만든 HTML, 수 MB)
+viewer/out/
