@@ -26,7 +26,7 @@ from .run_baselines import parse_eps
 
 
 AGENT_CFG = "agent_config.json"
-V1_CFG = {"fix_action_mapping": False, "rescale_obs": False}   # 설정 기록이 없는 모델 = 1차(ppo) 방식
+V1_CFG = {"fix_action_mapping": False, "rescale_obs": False, "use_reliability": True}   # 설정 기록이 없는 모델 = 1차(ppo) 방식
 
 
 def model_cfg(name):
@@ -50,16 +50,18 @@ def train(a):
     env = make_env(a.name, a.seed, tr[0], tr[-1] + 1, save_hist=False)
     eval_env = make_env(a.name + "_eval", a.seed, ev[0], ev[-1] + 1, save_hist=False)
     cfg = {"fix_action_mapping": not a.no_fix_mapping, "rescale_obs": not a.no_rescale_obs,
+           "use_reliability": not a.no_reliability,
            "intents": {n: s["intents"] for n, s in C.SLICES.items()}, "seed": a.seed,
            "train_eps": a.train_eps, "eval_eps": a.eval_eps, "epochs": a.epochs}
     agent = build(env, eval_env, name=a.name, seed=a.seed, episode_evaluation_freq=a.eval_every,
                   number_evaluation_episodes=len(ev), checkpoint_episode_freq=a.eval_every,
                   eval_initial_env_episode=ev[0], fix_action_mapping=cfg["fix_action_mapping"],
-                  rescale_obs=cfg["rescale_obs"])
+                  rescale_obs=cfg["rescale_obs"], use_reliability=cfg["use_reliability"])
     agent.init_agent()
     with open(os.path.join(agent.dir, AGENT_CFG), "w") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=1)
-    print(f"설정: 행동 매핑 보정 {cfg['fix_action_mapping']}, 관측 정규화 조정 {cfg['rescale_obs']}", flush=True)
+    print(f"설정: 행동 매핑 보정 {cfg['fix_action_mapping']}, 관측 정규화 조정 {cfg['rescale_obs']}, "
+          f"신뢰성 의도 {cfg['use_reliability']}", flush=True)
     steps = len(tr) * a.epochs * C.NUM_STEPS
     print(f"학습 시작: 에피소드 {tr[0]}~{tr[-1]} x {a.epochs}바퀴 = {steps:,} 스텝, "
           f"{a.eval_every} 에피소드마다 검증({ev[0]}~{ev[-1]})", flush=True)
@@ -94,7 +96,7 @@ def test(a):
         env = make_env(agent_name, seed, min(todo), max(todo) + 1, save_hist=True)
         cfg = model_cfg(a.name)
         agent = build(env, name=a.name, seed=seed, fix_action_mapping=cfg["fix_action_mapping"],
-                      rescale_obs=cfg["rescale_obs"])
+                      rescale_obs=cfg["rescale_obs"], use_reliability=cfg.get("use_reliability", True))
         agent.load(a.model)
         if seed == 0 or len(todo) == len(eps):
             print(f"모델 {a.name}: 행동 매핑 보정 {cfg['fix_action_mapping']}, 관측 정규화 조정 {cfg['rescale_obs']}")
@@ -134,6 +136,7 @@ def main():
     t.add_argument("--seed", type=int, default=10)
     t.add_argument("--no-fix-mapping", action="store_true", help="원저자 행동 매핑 그대로 (비교 실험용)")
     t.add_argument("--no-rescale-obs", action="store_true", help="원저자 관측 정규화 그대로 (비교 실험용)")
+    t.add_argument("--no-reliability", action="store_true", help="에이전트가 신뢰성 의도를 보지 않음 (비교 실험용)")
     s = sub.add_parser("test")
     s.add_argument("--episodes", required=True)
     s.add_argument("--seeds", type=int, default=1)

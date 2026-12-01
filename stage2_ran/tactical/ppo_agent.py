@@ -32,8 +32,10 @@ MAX_UES_PER_SLICE = 12
 
 
 class TacticalIBSched(IBSched):
-    def __init__(self, *args, fix_action_mapping: bool = True, rescale_obs: bool = True, **kwargs):
+    def __init__(self, *args, fix_action_mapping: bool = True, rescale_obs: bool = True,
+                 use_reliability: bool = True, **kwargs):
         self.rescale_obs = rescale_obs
+        self.use_reliability = use_reliability
         super().__init__(*args, **kwargs)
         self.max_number_ues_slice = MAX_UES_PER_SLICE
         self.rbs_per_rbg = C.RBS_PER_RBG
@@ -47,6 +49,16 @@ class TacticalIBSched(IBSched):
     OBS_RESCALE = {7: 120.0 / 12.0, 8: 5.0 / MAX_UES_PER_SLICE, 9: 40.0 / 3.0}
 
     def obs_space_format(self, obs_space):
+        if not self.use_reliability:
+            # 비교 실험용: 시나리오 파일은 그대로 두고, 에이전트가 보는 요구조건에서만 신뢰성 의도를 뺀다
+            req = {}
+            for k, v in obs_space["slice_req"].items():
+                if v and "parameters" in v:
+                    v = dict(v)
+                    v["parameters"] = {pk: pv for pk, pv in v["parameters"].items() if pv["name"] != "reliability"}
+                req[k] = v
+            obs_space = dict(obs_space)
+            obs_space["slice_req"] = req
         out = super().obs_space_format(obs_space)
         if self.rescale_obs:
             o = out["player_0"]["observations"]
@@ -76,7 +88,7 @@ class TacticalPPO(IBSchedSB3):
     """슬라이스 간 배분 PPO 에이전트 1개 + 슬라이스 안 라운드로빈."""
 
     def __init__(self, env, eval_env=None, name: str = "ppo", seed: int = 10, fix_action_mapping: bool = True,
-                 rescale_obs: bool = True, episode_evaluation_freq: int = 25, number_evaluation_episodes: int = 10,
+                 rescale_obs: bool = True, use_reliability: bool = True, episode_evaluation_freq: int = 25, number_evaluation_episodes: int = 10,
                  checkpoint_episode_freq: int = 25, eval_initial_env_episode: int = 100):
         cc = env.comm_env
         super().__init__(env, cc.max_number_ues, cc.max_number_slices, cc.max_number_basestations,
@@ -87,7 +99,8 @@ class TacticalPPO(IBSchedSB3):
                          eval_initial_env_episode=eval_initial_env_episode)
         self.fake_agent = TacticalIBSched(env, cc.max_number_ues, cc.max_number_slices,
                                           cc.max_number_basestations, cc.num_available_rbs,
-                                          fix_action_mapping=fix_action_mapping, rescale_obs=rescale_obs)
+                                          fix_action_mapping=fix_action_mapping, rescale_obs=rescale_obs,
+                                          use_reliability=use_reliability)
         self.dir = os.path.join(STAGE4, "models", name)
 
     # ---- 경로만 우리 폴더로 바꾼 원저자 init_agent / train / load
