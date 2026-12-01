@@ -32,17 +32,51 @@ MAX_UES_PER_SLICE = 12
 
 
 class TacticalIBSched(IBSched):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, fix_action_mapping: bool = True, rescale_obs: bool = True, **kwargs):
+        self.rescale_obs = rescale_obs
         super().__init__(*args, **kwargs)
         self.max_number_ues_slice = MAX_UES_PER_SLICE
         self.rbs_per_rbg = C.RBS_PER_RBG
+        self.fix_action_mapping = fix_action_mapping
+
+    # 관측 정규화 (원저자 값 -> 전술 시나리오 값). 슬라이스 간 관측은 슬라이스마다 10개:
+    #   [의도 이탈도 3, 활성 지표 3, 우선순위, 트래픽, 단말 수, 스펙트럼 효율]
+    # 원저자는 트래픽/120 Mbps, 단말 수/5, 스펙트럼 효율/40 으로 나눈다. 우리 값(단말당 트래픽 최대 12 Mbps,
+    # 슬라이스당 최대 12대, 상향 유효 효율 최대 7.4x0.4 = 약 3)에 그대로 쓰면 트래픽·효율이 0~0.1 로 눌려
+    # 에이전트가 거의 구분하지 못한다 (2026-12-02 확인). 0~1 범위가 되도록 다시 나눈다.
+    OBS_RESCALE = {7: 120.0 / 12.0, 8: 5.0 / MAX_UES_PER_SLICE, 9: 40.0 / 3.0}
+
+    def obs_space_format(self, obs_space):
+        out = super().obs_space_format(obs_space)
+        if self.rescale_obs:
+            o = out["player_0"]["observations"]
+            for blk in range(len(o) // 10):
+                for i, f in self.OBS_RESCALE.items():
+                    o[blk * 10 + i] *= f
+        return out
+
+    def action_format(self, action_ori, fixed_intra=None):
+        """원저자 행동 역매핑 버그 보정 (2026-12-02 단위 테스트로 확인).
+
+        관측은 '정렬 순서 k번째 블록 = 슬라이스 p[k]' (p = sorted_slices) 로 만들어지므로, 에이전트의
+        k번째 점수는 슬라이스 p[k] 의 점수여야 한다: score[p[k]] = a[k], 즉 score = a[argsort(p)].
+        원저자 action_format 은 score = a[p] 로 옮겨서, p 가 자기 자신의 역순열이 아니면 슬라이스가
+        뒤바뀐다 (예: 고부하 p=[4,0,1,3,2] 에서 ISR 블록의 점수가 C2 에 적용됨).
+        원저자 함수는 그대로 두고, 그 안의 a[p] 가 a[argsort(p)] 가 되도록 입력을 미리 바꿔 넘긴다:
+          a' = a[q[q]] (q = argsort(p)) 이면 a'[p] = a[q]
+        """
+        if self.fix_action_mapping and isinstance(action_ori, dict) and "player_0" in action_ori:
+            q = np.argsort(self.sorted_slices)
+            action_ori = dict(action_ori)
+            action_ori["player_0"] = np.asarray(action_ori["player_0"])[q[q]]
+        return super().action_format(action_ori, fixed_intra=fixed_intra)
 
 
 class TacticalPPO(IBSchedSB3):
     """슬라이스 간 배분 PPO 에이전트 1개 + 슬라이스 안 라운드로빈."""
 
-    def __init__(self, env, eval_env=None, name: str = "ppo", seed: int = 10,
-                 episode_evaluation_freq: int = 25, number_evaluation_episodes: int = 10,
+    def __init__(self, env, eval_env=None, name: str = "ppo", seed: int = 10, fix_action_mapping: bool = True,
+                 rescale_obs: bool = True, episode_evaluation_freq: int = 25, number_evaluation_episodes: int = 10,
                  checkpoint_episode_freq: int = 25, eval_initial_env_episode: int = 100):
         cc = env.comm_env
         super().__init__(env, cc.max_number_ues, cc.max_number_slices, cc.max_number_basestations,
@@ -52,7 +86,8 @@ class TacticalPPO(IBSchedSB3):
                          checkpoint_episode_freq=checkpoint_episode_freq,
                          eval_initial_env_episode=eval_initial_env_episode)
         self.fake_agent = TacticalIBSched(env, cc.max_number_ues, cc.max_number_slices,
-                                          cc.max_number_basestations, cc.num_available_rbs)
+                                          cc.max_number_basestations, cc.num_available_rbs,
+                                          fix_action_mapping=fix_action_mapping, rescale_obs=rescale_obs)
         self.dir = os.path.join(STAGE4, "models", name)
 
     # ---- 경로만 우리 폴더로 바꾼 원저자 init_agent / train / load
