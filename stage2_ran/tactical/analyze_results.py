@@ -26,9 +26,9 @@ import pandas as pd
 from scipy import stats
 
 OUT = "results/stage3"
-POLICY_ORDER = ["non_slicing", "static_A", "static_B", "static_E", "equal_split", "priority_dynamic", "ppo"]
+POLICY_ORDER = ["non_slicing", "static_A", "static_B", "static_E", "equal_split", "priority_dynamic", "ppo", "ppo_rel"]
 LABEL = {"non_slicing": "비슬라이싱", "static_A": "정적 A", "static_B": "정적 B", "static_E": "정적 E",
-         "equal_split": "균등 분할", "priority_dynamic": "우선순위 동적(규칙)", "ppo": "AI 동적(PPO)"}
+         "equal_split": "균등 분할", "priority_dynamic": "우선순위 동적(규칙)", "ppo": "AI 동적(PPO)", "ppo_rel": "AI 동적(PPO, 보상 정합)"}
 LOADS = [("normal", "정상 부하 (접적 전, 13대)"), ("high", "고부하 (돌파 단계, 25대)")]
 METRICS = [("hp_violation", "고우선 위반률 (%)"), ("normal_violation", "일반 위반률 (%)"),
            ("qos_satisfaction", "QoS 충족률 (%, 서비스 단위)"), ("qos_ue", "QoS 충족률 (%, 단말 단위)"),

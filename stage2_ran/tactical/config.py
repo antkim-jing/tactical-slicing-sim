@@ -17,18 +17,23 @@ BANDWIDTH_HZ = 80e6
 
 # ---------------------------------------------------------------- 슬라이스
 # 요구조건: 논문 표 1. 우선순위 1=High, 0=Normal.
+# 신뢰성(패킷 손실) 의도 (2026-12-02 추가, docs/05 4-11절): C2·UxV 의 원본 원저자 슬라이스
+#   (control_case_2: 99.999999%, uav_control_non_vlos: 99.99%)에 있던 의도를 되살림. 평가 지표는 원래
+#   폐기를 지연 위반으로 세고 있어 바뀌지 않고, PPO 의 관측·보상만 평가 기준과 맞춰진다.
+#   C2 99.9999% = 3GPP TS 23.501 5QI 69·70(Mission Critical) 패킷 오류율 1e-6, UxV 99.99% = 원저자 값(1e-4).
+#   첫 번째 의도가 논문 표 1 의 대표 요구조건이다 (뷰어 등에서 intents[0] 을 표시).
 # buffer_latency(이 시간보다 오래 기다린 패킷은 폐기)는 원저자 방식대로 요구 지연의 2배.
 # message_size·buffer_size 는 성격이 비슷한 원저자 슬라이스 값을 그대로 가져옴.
 SLICES = {
     "C2": {
         "priority": 1,
-        "intents": [("latency", 30, "ms", "at_most")],
+        "intents": [("latency", 30, "ms", "at_most"), ("reliability", 99.9999, "rate", "at_least")],
         "buffer_latency": 60, "buffer_size": 1024 * 10, "message_size": 1 * 1024 * 8,  # control_case_2
         "mobility": 0,       # km/h, 전술지휘소 정지 운용 가정
     },
     "UxV_Control": {
         "priority": 1,
-        "intents": [("latency", 40, "ms", "at_most")],
+        "intents": [("latency", 40, "ms", "at_most"), ("reliability", 99.99, "rate", "at_least")],
         "buffer_latency": 80, "buffer_size": 1024 * 10, "message_size": 8192 * 8,     # uav_control_non_vlos
         "mobility": 30,      # 원저자 uav_control_non_vlos 와 동일
     },

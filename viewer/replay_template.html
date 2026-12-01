@@ -107,7 +107,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 const M = D.meta, SL = M.slices;
 let E = null, T = 1000, t = 0, playing = false, last = 0, acc = 0, sel = null;
 const cols = [];
-const DEFAULTS = [["non_slicing"], ["static_B", "static_A", "static_E"], ["ppo", "priority_dynamic"]];
+const DEFAULTS = [["non_slicing"], ["static_B", "static_A", "static_E"], ["ppo_rel", "ppo", "priority_dynamic"]];
 
 $("cfg").textContent = `기지국 1개 · 반경 ${M.radius_m} m · ${M.link === "uplink" ? "상향링크" : "하향링크"} · ${M.carrier_ghz ? M.carrier_ghz.toFixed(2) + " GHz · " : ""}${M.bandwidth_mhz} MHz (${M.num_rbs} RB, RBG ${M.rbs_per_rbg} RB) · 1 ms 단위 기록`;
 $("legend").innerHTML = SL.map((s, i) => `<span><b style="background:${COLORS[i]};${["", "clip-path:polygon(50% 0,100% 100%,0 100%)", "transform:rotate(45deg) scale(.8)", "border-radius:50%"][i]}"></b>${esc(s.label)} · ${esc(s.req)}${s.high_priority ? " · 고우선" : ""}</span>`).join("")
@@ -171,7 +171,7 @@ function buildBoards() {
     $("pol" + i).addEventListener("change", ev => { cols[i].key = ev.target.value; drawStrips(); render(); });
     cv.addEventListener("click", ev => clickMap(i, ev));
   }
-  $("ainote").textContent = keys.includes("ppo") ? "" : "AI(PPO)는 학습이 끝나면 세 번째 칸에 들어와요. 지금은 규칙 기반 우선순위 동적 정책을 넣어 두었어요. 칸마다 위쪽 목록에서 비교할 정책을 바꿀 수 있어요.";
+  $("ainote").textContent = keys.some(k => k.startsWith("ppo")) ? "" : "AI(PPO)는 학습이 끝나면 세 번째 칸에 들어와요. 지금은 규칙 기반 우선순위 동적 정책을 넣어 두었어요. 칸마다 위쪽 목록에서 비교할 정책을 바꿀 수 있어요.";
   const ro = new ResizeObserver(() => { cols.forEach(c => { const r = c.cv.getBoundingClientRect(), d = devicePixelRatio || 1; c.cv.width = r.width * d; c.cv.height = r.height * d; }); drawStrips(); render(); });
   cols.forEach(c => ro.observe(c.cv));
 }
