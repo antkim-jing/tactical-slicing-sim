@@ -12,6 +12,7 @@ import sys
 
 import pandas as pd
 
+from .env import NAHUM  # noqa: F401  원저자 코드 경로 등록 (policies 가 agents 를 불러옴)
 from .policies import RULE_WEIGHTS, rule_weight_name
 
 COLS = ["hp_violation", "normal_violation", "qos_satisfaction"]
