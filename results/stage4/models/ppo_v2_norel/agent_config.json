@@ -1,0 +1,55 @@
+{
+ "fix_action_mapping": true,
+ "rescale_obs": true,
+ "use_reliability": false,
+ "intents": {
+  "C2": [
+   [
+    "latency",
+    30,
+    "ms",
+    "at_most"
+   ],
+   [
+    "reliability",
+    99.9999,
+    "rate",
+    "at_least"
+   ]
+  ],
+  "UxV_Control": [
+   [
+    "latency",
+    40,
+    "ms",
+    "at_most"
+   ],
+   [
+    "reliability",
+    99.99,
+    "rate",
+    "at_least"
+   ]
+  ],
+  "ISR_Video": [
+   [
+    "throughput",
+    12,
+    "Mbps",
+    "at_least"
+   ]
+  ],
+  "AIoT_Sensor": [
+   [
+    "throughput",
+    5,
+    "Mbps",
+    "at_least"
+   ]
+  ]
+ },
+ "seed": 10,
+ "train_eps": "0-99",
+ "eval_eps": "100-109",
+ "epochs": 5
+}
