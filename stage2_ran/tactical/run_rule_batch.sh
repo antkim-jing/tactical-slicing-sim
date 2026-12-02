@@ -20,7 +20,11 @@ log "가중치 탐색 시작 (검증 100~109, 시드 $SEEDS)"
 python -m stage2_ran.tactical.run_baselines --episodes 100-109 --seeds "$SEEDS" --policies "$CANDS" \
   --keep-hist "" --out results/stage3/rule_weight_val.csv >> logs/rule_weight_val.log 2>&1 \
   || { log "가중치 탐색 실패 (logs/rule_weight_val.log 확인)"; exit 1; }
-CHOSEN=$(python -m stage2_ran.tactical.select_rule_weight | tail -n 1)
+CHOSEN=$(python -m stage2_ran.tactical.select_rule_weight 2>> logs/rule_weight_val.log | tail -n 1)
+case "$CHOSEN" in
+  priority_dynamic_w*) ;;
+  *) log "가중치 선택 실패 (logs/rule_weight_val.log 확인)"; exit 1 ;;
+esac
 log "선택된 가중치 정책: $CHOSEN (근거: results/stage3/rule_weight_selection.md)"
 
 POLS=demand_prop
