@@ -8,6 +8,12 @@
 - EqualSplit     : 활성 슬라이스에 똑같이 (원저자 MARR 과 같은 규칙, 참고용)
 - PriorityDynamic: 매 step 버퍼 기반 요구 RBG x 가중치(2,2,1,1) 비례, 요구량 상한, 남는 자원 재분배
                    (몬테카를로 4.2절과 같은 규칙)
+
+추가 비교정책 (docs/05 4절 4·6번, 2026-12-02 결정) — 기준선 6종(all_baselines)은 바꾸지 않는다
+- DemandProportional  : 우선순위 없이 요구 RBG 에 비례 배분 (= PriorityDynamic 가중치 1,1,1,1).
+                        몬테카를로 비슬라이싱(요구량 비례)과 RAN 실험을 잇는 별도 비교정책.
+                        비슬라이싱 기준선(RR)은 그대로 유지
+- 규칙 가중치 후보     : 고우선(C2·UxV) 가중치 w ∈ {1, 1.5, 2, 3, 4}, 일반 1. 검증 에피소드 100~109 로만 고름
 """
 from collections import deque
 
@@ -98,6 +104,13 @@ class PriorityDynamic(Policy):
     name = "priority_dynamic"
     weights = np.array([2, 2, 1, 1])
 
+    def __init__(self, weights=None, name=None):
+        super().__init__()
+        if weights is not None:
+            self.weights = np.asarray(weights, float)
+        if name is not None:
+            self.name = name
+
     def demand_rbgs(self, obs):
         """슬라이스별 요구 RBG = 직전 step 도착 트래픽 / UE별 RB당 전송량 (올림).
 
@@ -139,6 +152,28 @@ class PriorityDynamic(Policy):
         if left > 0:
             alloc += _largest_remainder(self.weights / self.weights.sum() * left, left)
         return alloc
+
+
+class DemandProportional(PriorityDynamic):
+    """우선순위 없이 요구량에 비례 (과부하면 모든 슬라이스를 같은 비율로 줄임)."""
+    name = "demand_prop"
+    weights = np.array([1, 1, 1, 1])
+
+
+RULE_WEIGHTS = [1, 1.5, 2, 3, 4]
+
+
+def rule_weight_name(w):
+    return f"priority_dynamic_w{w:g}"
+
+
+def rule_weight_candidates():
+    return [PriorityDynamic([w, w, 1, 1], rule_weight_name(w)) for w in RULE_WEIGHTS]
+
+
+def extra_policies():
+    """기준선 외 추가 비교정책 (이름으로 골라 실행)."""
+    return [DemandProportional()] + rule_weight_candidates()
 
 
 def all_baselines():

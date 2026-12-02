@@ -26,11 +26,14 @@ import pandas as pd
 from scipy import stats
 
 OUT = "results/stage3"
-POLICY_ORDER = ["non_slicing", "static_A", "static_B", "static_E", "equal_split", "priority_dynamic", "ppo", "ppo_v2", "ppo_v2_norel", "ppo_v2_nofix"]
+POLICY_ORDER = ["non_slicing", "static_A", "static_B", "static_E", "equal_split", "priority_dynamic",
+                "demand_prop", "priority_dynamic_w1.5", "priority_dynamic_w3", "priority_dynamic_w4", "ppo", "ppo_v2", "ppo_v2_norel", "ppo_v2_nofix"]
 LABEL = {"non_slicing": "비슬라이싱", "static_A": "정적 A", "static_B": "정적 B", "static_E": "정적 E",
          "equal_split": "균등 분할", "priority_dynamic": "우선순위 동적(규칙)", "ppo": "AI 동적(PPO v1)", "ppo_rel": "AI 동적(PPO, 보상 정합)",
          "ppo_v2": "AI 동적(PPO v2)",
-         "ppo_v2_norel": "PPO v2 - 신뢰성 의도", "ppo_v2_nofix": "PPO v2 - 매핑 보정"}
+         "ppo_v2_norel": "PPO v2 - 신뢰성 의도", "ppo_v2_nofix": "PPO v2 - 매핑 보정",
+         "demand_prop": "요구량 비례(규칙)", "priority_dynamic_w1.5": "우선순위 동적(가중치 1.5)",
+         "priority_dynamic_w3": "우선순위 동적(가중치 3)", "priority_dynamic_w4": "우선순위 동적(가중치 4)"}
 LOADS = [("normal", "정상 부하 (접적 전, 13대)"), ("high", "고부하 (돌파 단계, 25대)")]
 METRICS = [("hp_violation", "고우선 위반률 (%)"), ("normal_violation", "일반 위반률 (%)"),
            ("qos_satisfaction", "QoS 충족률 (%, 서비스 단위)"), ("qos_ue", "QoS 충족률 (%, 단말 단위)"),

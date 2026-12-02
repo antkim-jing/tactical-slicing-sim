@@ -14,7 +14,7 @@ import numpy as np
 from . import config as C
 from .env import NAHUM
 from .metrics import episode_metrics
-from .policies import all_baselines
+from .policies import all_baselines, extra_policies
 
 
 def parse_eps(text):
@@ -70,8 +70,12 @@ def main():
     KEEP_HIST.update(int(x) for x in a.keep_hist.split(",") if x)
     plan = C.episode_plan()
     pols = all_baselines()
-    if a.policies != "all":
-        pols = [p for p in pols if p.name in a.policies.split(",")]
+    if a.policies != "all":   # 기준선 6종 + 추가 비교정책(요구량 비례, 규칙 가중치 후보) 중에서 이름으로 고름
+        names = a.policies.split(",")
+        pols = [p for p in all_baselines() + extra_policies() if p.name in names]
+        missing = set(names) - {p.name for p in pols}
+        if missing:
+            raise SystemExit(f"없는 정책 이름: {sorted(missing)}")
     rows = []
     # 중간에 멈춰도 이어서 돌릴 수 있게: 이미 저장된 (에피소드, 시드, 정책)은 건너뛴다
     if a.out and os.path.exists(a.out):
