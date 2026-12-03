@@ -124,10 +124,17 @@ def episode_plan(seed: int = 2026) -> dict:
         plan[ep] = ("test", "normal")
     for ep in range(130, 150):
         plan[ep] = ("test", "high")
+    # 독립 시험 세트 (2026-12-03 추가, docs/05 4-14절): 환경 보정에 한 번도 쓰지 않은 새 에피소드
+    for ep in range(150, 170):
+        plan[ep] = ("test2", "normal")
+    for ep in range(170, 190):
+        plan[ep] = ("test2", "high")
     return plan
 
 
-NUM_EPISODES = 150
+# 원저자 연관 모듈은 episode % NUM_EPISODES 로 시나리오를 고르므로 150 이상을 쓰려면 함께 늘려야 함
+# (0~149 는 나머지가 그대로라 기존 실험에 영향 없음)
+NUM_EPISODES = 190
 
 # ---------------------------------------------------------------- 스펙트럼 효율 매핑
 # 절단 섀넌 (3GPP TR 36.942 Annex A): 0 (SINR < -10 dB), alpha*log2(1+SINR), 최대 ThrMAX.
