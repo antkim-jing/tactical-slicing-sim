@@ -10,7 +10,7 @@
 
 사용법 (저장소 최상위)
   python -m stage2_ran.tactical.export_replay --episodes 110 130
-  python -m stage2_ran.tactical.export_replay --episodes 130 --policies non_slicing static_B ppo
+  python -m stage2_ran.tactical.export_replay --episodes 130 --policies non_slicing static_B ppo_v2
   -> viewer/out/replay.html 을 브라우저(크롬·엣지)로 열기
 
 단말별로 담는 값 (모두 1 ms 단위)
@@ -41,8 +41,11 @@ POLICY_LABELS = {
     "static_E": "정적 E [4,5,16,2]",
     "equal_split": "균등 분할",
     "priority_dynamic": "우선순위 동적 (규칙)",
-    "ppo": "AI 동적 (PPO, 원저자 보상)",
-    "ppo_rel": "AI 동적 (PPO, 보상 정합)",
+    "demand_prop": "요구량 비례 (규칙)",
+    "ppo": "AI 동적 (PPO v1, 원저자 그대로)",
+    "ppo_v2": "AI 동적 (PPO v2, 보정)",
+    "ppo_v2_norel": "PPO v2 − 신뢰성 의도",
+    "ppo_v2_nofix": "PPO v2 − 매핑 보정",
 }
 SLICE_LABELS = {"C2": "C2 지휘통제", "UxV_Control": "UxV 무인체계 제어",
                 "ISR_Video": "ISR 정찰영상", "AIoT_Sensor": "AIoT 센서"}
@@ -112,7 +115,7 @@ def main():
     ap.add_argument("--episodes", type=int, nargs="+", default=[110, 130])
     ap.add_argument("--policies", nargs="+",
                     default=["non_slicing", "static_A", "static_B", "static_E", "equal_split",
-                             "priority_dynamic", "ppo", "ppo_rel"])
+                             "priority_dynamic", "demand_prop", "ppo", "ppo_v2"])
     ap.add_argument("--out", default=os.path.join(VIEWER, "out", "replay.html"))
     a = ap.parse_args()
 
