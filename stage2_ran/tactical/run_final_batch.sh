@@ -11,8 +11,12 @@ mkdir -p logs
 LOG=logs/final_batch.log
 log() { echo "[$(date '+%m-%d %H:%M')] $*" | tee -a "$LOG"; }
 disk_ok() {   # 남은 공간이 3 GB 아래면 멈춤 (2026-12-01 디스크 가득 참 사고 방지)
-  free=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc '0-9')
-  if [ "$free" -lt 3 ]; then log "디스크 남은 공간 ${free} GB — 3 GB 미만이라 멈춤"; exit 1; fi
+  # WSL 안의 df 는 가상 디스크 최대 크기(수백 GB)를 보여 주므로, 실제 한계인 윈도우 C 드라이브도 함께 본다
+  for d in "$HOME" /mnt/c; do
+    [ -d "$d" ] || continue
+    free=$(df -BG --output=avail "$d" | tail -1 | tr -dc '0-9')
+    if [ "$free" -lt 3 ]; then log "디스크($d) 남은 공간 ${free} GB — 3 GB 미만이라 멈춤"; exit 1; fi
+  done
 }
 
 # ---------------------------------------------------------------- 1) 학습 시드 추가
