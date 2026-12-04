@@ -105,6 +105,13 @@ LOADS = {
                "total_mbps": {"C2": 5.6, "UxV_Control": 7.2, "ISR_Video": 48.0, "AIoT_Sensor": 6.0}},
     "high":   {"ues": {"C2": 5, "UxV_Control": 5, "ISR_Video": 12, "AIoT_Sensor": 3},
                "total_mbps": {"C2": 11.2, "UxV_Control": 14.4, "ISR_Video": 144.0, "AIoT_Sensor": 18.0}},
+    # 중간 부하 (2026-12-04 추가, docs/05 4-16절): 정상→고부하 총 트래픽을 비율 f 로 보간 (f=0.5, 0.75)
+    #   ISR 은 노드당 12 Mbps 그대로 노드 수로, C2·UxV 는 총량 보간 후 노드 수로 나눔
+    #   AIoT 는 게이트웨이당 6 Mbps 를 지키려고 두 단계 모두 2대(12 Mbps). f=0.75 보간값 15 Mbps 와 3 Mbps 차이
+    "mid1":   {"ues": {"C2": 4, "UxV_Control": 4, "ISR_Video": 8, "AIoT_Sensor": 2},
+               "total_mbps": {"C2": 8.4, "UxV_Control": 10.8, "ISR_Video": 96.0, "AIoT_Sensor": 12.0}},
+    "mid2":   {"ues": {"C2": 5, "UxV_Control": 5, "ISR_Video": 10, "AIoT_Sensor": 2},
+               "total_mbps": {"C2": 9.8, "UxV_Control": 12.6, "ISR_Video": 120.0, "AIoT_Sensor": 12.0}},
 }
 # 트래픽 배율. 1.0 = 논문 4.2절 값 그대로. (하향·100 MHz·500 m 때 2.08, 상향·100 MHz·250 m 면 약 2.82 필요)
 # 1.0 이 아니면 처리량 요구값에도 같은 배율이 곱해진다 (association.py).
@@ -129,12 +136,17 @@ def episode_plan(seed: int = 2026) -> dict:
         plan[ep] = ("test2", "normal")
     for ep in range(170, 190):
         plan[ep] = ("test2", "high")
+    # 중간 부하 시험 (2026-12-04 추가, docs/05 4-16절): 학습·검증에 쓰지 않은 부하 단계
+    for ep in range(190, 200):
+        plan[ep] = ("test3", "mid1")
+    for ep in range(200, 210):
+        plan[ep] = ("test3", "mid2")
     return plan
 
 
 # 원저자 연관 모듈은 episode % NUM_EPISODES 로 시나리오를 고르므로 150 이상을 쓰려면 함께 늘려야 함
 # (0~149 는 나머지가 그대로라 기존 실험에 영향 없음)
-NUM_EPISODES = 190
+NUM_EPISODES = 210
 
 # ---------------------------------------------------------------- 스펙트럼 효율 매핑
 # 절단 섀넌 (3GPP TR 36.942 Annex A): 0 (SINR < -10 dB), alpha*log2(1+SINR), 최대 ThrMAX.
