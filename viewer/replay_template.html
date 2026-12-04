@@ -57,6 +57,12 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
 th{color:var(--mute);font-weight:600}
+.gt{font-size:17px;margin:0;font-weight:700;letter-spacing:-.01em}
+.gt small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.sum{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 12px}
+.sum h2{font-size:17px;margin:0 0 6px}
+.sum td.ai{color:var(--alert);font-weight:700}
+.sum .rng{color:var(--mute);font-size:12px;margin-left:4px}
 td.bad{color:var(--alert);font-weight:700}td.ok{color:var(--ok);font-weight:700}
 .note{font-size:13px;color:var(--mute);margin:10px 0 0}
 @media(max-width:900px){.boards{grid-template-columns:minmax(0,1fr)}.map{max-width:520px;margin:0 auto}.transport{grid-template-columns:minmax(0,1fr)}}
@@ -89,6 +95,7 @@ td.bad{color:var(--alert);font-weight:700}td.ok{color:var(--ok);font-weight:700}
     <div id="strips"></div>
   </div>
 </div>
+<section class="sum" id="sum" hidden style="margin:14px 0 0"></section>
 <div class="detail">
   <h2 id="dh">단말을 클릭하면 세 정책에서의 상태를 나란히 비교해요</h2>
   <div class="sub" id="ds"></div>
@@ -108,11 +115,32 @@ const M = D.meta, SL = M.slices;
 let E = null, T = 1000, t = 0, playing = false, last = 0, acc = 0, sel = null;
 const cols = [];
 const DEFAULTS = [["non_slicing"], ["static_B", "static_A", "static_E"], ["ppo_v2", "ppo", "priority_dynamic"]];
+// 3자 비교 모드 (논문 비교 구도): 칸마다 한 방식, 목록은 그 방식 안의 변형만
+const C3 = M.mode === "compare3";
+const GROUPS = [
+  { title: "① 비슬라이싱", sub: "구분 없이 모든 단말이 108 RB를 함께 사용", keys: ["non_slicing"] },
+  { title: "② 정적 슬라이싱", sub: "서비스별 RB 묶음 수를 미리 고정", keys: ["static_B", "static_A", "static_E"] },
+  { title: "③ AI 동적 슬라이싱", sub: "PPO가 1 ms마다 서비스별 RB 묶음 수를 결정", keys: ["ppo_v2", "ppo"] }];
+const LOADNAME = { normal: "정상 (접적 전)", mid1: "중간1", mid2: "중간2", high: "고부하 (돌파 단계)" };
 
 $("cfg").textContent = `기지국 1개 · 반경 ${M.radius_m} m · ${M.link === "uplink" ? "상향링크" : "하향링크"} · ${M.carrier_ghz ? M.carrier_ghz.toFixed(2) + " GHz · " : ""}${M.bandwidth_mhz} MHz (${M.num_rbs} RB, RBG ${M.rbs_per_rbg} RB) · 1 ms 단위 기록`;
 $("legend").innerHTML = SL.map((s, i) => `<span><b style="background:${COLORS[i]};${["", "clip-path:polygon(50% 0,100% 100%,0 100%)", "transform:rotate(45deg) scale(.8)", "border-radius:50%"][i]}"></b>${esc(s.label)} · ${esc(s.req)}${s.high_priority ? " · 고우선" : ""}</span>`).join("")
   + `<span>● 전송 흐름 · ▮ 버퍼 지연 · <span style="color:var(--alert)">○ 위반 · ×폐기</span></span>`;
-$("ep").innerHTML = D.episodes.map((e, i) => `<option value="${i}">${e.episode}번 · ${e.load === "high" ? "고부하 (돌파 단계)" : "정상 (접적 전)"} · 단말 ${e.ues.length}대</option>`).join("");
+$("ep").innerHTML = D.episodes.map((e, i) => `<option value="${i}">${e.episode}번 · ${LOADNAME[e.load] || e.load} · 단말 ${e.ues.length}대</option>`).join("");
+if (C3) {
+  document.title = "슬라이싱 방식 3자 비교 시뮬레이터";
+  document.querySelector("h1").textContent = "슬라이싱 방식 3자 비교 시뮬레이터";
+}
+if (D.summary) {
+  const S = D.summary, f = x => x.toFixed(1);
+  const cell = (r, l, m) => { const v = r.values[l]; if (!v) return "<td>-</td>";
+    return `<td${r.ai ? ' class="ai"' : ""}>${f(v[m])}${v[m + "_rng"] ? `<span class="rng">[${f(v[m + "_rng"][0])}~${f(v[m + "_rng"][1])}]</span>` : ""}</td>`; };
+  const head = `<tr><th>방식</th>${S.loads.map(l => `<th>${esc(l.label)}</th>`).join("")}</tr>`;
+  const block = (m, t) => `<h2>${t}</h2><div class="scroll"><table>${head}${S.rows.map(r => `<tr><td>${esc(r.label)}</td>${S.loads.map(l => cell(r, l.key, m)).join("")}</tr>`).join("")}</table></div>`;
+  $("sum").innerHTML = block("hp", "전체 실험 결과 · 고우선(C2·UxV) 위반률 %") + block("nm", "전체 실험 결과 · 일반(ISR·AIoT) 위반률 %")
+    + `<p class="note">${esc(S.note)}</p>`;
+  $("sum").hidden = false;
+}
 
 function prep(e) {
   // per policy: dot emission times per UE, cumulative violation counts per slice, 100 ms throughput average
@@ -156,9 +184,11 @@ function rates(e, P, s) {
 
 function buildBoards() {
   const keys = Object.keys(E.policies);
-  const pick = DEFAULTS.map(list => list.find(k => keys.includes(k)) || keys[0]);
+  const lists = C3 ? GROUPS.map(g => g.keys.filter(k => keys.includes(k))) : [keys, keys, keys];
+  const pick = C3 ? lists.map((l, i) => l[0] || keys[0]) : DEFAULTS.map(list => list.find(k => keys.includes(k)) || keys[0]);
   $("boards").innerHTML = [0, 1, 2].map(i => `<section class="board">
-    <select id="pol${i}" aria-label="정책 ${i + 1}">${keys.map(k => `<option value="${k}"${k === pick[i] ? " selected" : ""}>${esc(E.policies[k].label)}</option>`).join("")}</select>
+    ${C3 ? `<h2 class="gt">${GROUPS[i].title}<small>${GROUPS[i].sub}</small></h2>` : ""}
+    <select id="pol${i}" aria-label="정책 ${i + 1}"${lists[i].length < 2 ? " hidden" : ""}>${lists[i].map(k => `<option value="${k}"${k === pick[i] ? " selected" : ""}>${esc(E.policies[k].label)}</option>`).join("")}</select>
     <div class="map"><canvas id="cv${i}"></canvas></div>
     <div class="rblab"><span>슬라이스별 RB (이번 1 ms)</span><span id="rbn${i}"></span></div>
     <div class="rbrow" id="rb${i}"></div>
@@ -171,7 +201,7 @@ function buildBoards() {
     $("pol" + i).addEventListener("change", ev => { cols[i].key = ev.target.value; drawStrips(); render(); });
     cv.addEventListener("click", ev => clickMap(i, ev));
   }
-  $("ainote").textContent = keys.some(k => k.startsWith("ppo")) ? "" : "AI(PPO)는 학습이 끝나면 세 번째 칸에 들어와요. 지금은 규칙 기반 우선순위 동적 정책을 넣어 두었어요. 칸마다 위쪽 목록에서 비교할 정책을 바꿀 수 있어요.";
+  $("ainote").textContent = C3 ? (M.ainote || "") : keys.some(k => k.startsWith("ppo")) ? "" : "AI(PPO)는 학습이 끝나면 세 번째 칸에 들어와요. 지금은 규칙 기반 우선순위 동적 정책을 넣어 두었어요. 칸마다 위쪽 목록에서 비교할 정책을 바꿀 수 있어요.";
   const ro = new ResizeObserver(() => { cols.forEach(c => { const r = c.cv.getBoundingClientRect(), d = devicePixelRatio || 1; c.cv.width = r.width * d; c.cv.height = r.height * d; }); drawStrips(); render(); });
   cols.forEach(c => ro.observe(c.cv));
 }
