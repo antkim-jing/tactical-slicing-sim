@@ -50,6 +50,10 @@ class TacticalAssociation(MultSliceAssociation):
             n = L["ues"][name]
             model["ues"]["traffic"] = L["total_mbps"][name] / n * C.TRAFFIC_SCALE
             model["ues"]["min_number_ues"] = model["ues"]["max_number_ues"] = n
+            scale = L.get("req_scale", {}).get(name, 1.0)   # 노드 고정 부하: 처리량 요구도 단말당 트래픽만큼 올림
+            for par in params.values():
+                if par["name"] == "throughput":
+                    par["value"] *= scale
         return model
 
     def step(self, basestation_ue_assoc, basestation_slice_assoc, slice_ue_assoc, slice_req,

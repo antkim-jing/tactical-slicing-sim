@@ -72,6 +72,7 @@ def train(a):
 
 def test(a):
     eps = parse_eps(a.episodes)
+    keep = {int(x) for x in a.keep_hist.split(",") if x}
     plan = C.episode_plan()
     rows = []
     if a.out and os.path.exists(a.out):
@@ -107,8 +108,8 @@ def test(a):
                 obs, *_ = env.step(agent.step(obs))
             path = f"{NAHUM}/hist/tactical/{agent_name}/ep_{ep}.npz"
             m = episode_metrics(path)
-            if not (seed == 0 and ep in {110, 130}) and os.path.exists(path):
-                os.remove(path)   # 기록은 재생 뷰어용(110·130, 시드 0)만 남김 (디스크 보호)
+            if not (seed == 0 and ep in keep) and os.path.exists(path):
+                os.remove(path)   # 기록은 재생 뷰어용(기본 110·130, 시드 0)만 남김 (디스크 보호)
             row = {"episode": ep, "load": plan[ep][1], "seed": seed, "policy": a.policy_name,
                    "hp_violation": m["hp_violation"], "normal_violation": m["normal_violation"],
                    "qos_satisfaction": m["qos_satisfaction"], "resource_utilization": m["resource_utilization"]}
@@ -144,6 +145,7 @@ def main():
     s.add_argument("--name", default="ppo", help="학습 때 쓴 이름 (모델 폴더)")
     s.add_argument("--policy-name", default="ppo", help="결과 CSV·기록에 쓸 정책 이름")
     s.add_argument("--out", default="")
+    s.add_argument("--keep-hist", default="110,130", help="실행 기록을 남길 에피소드 (시드 0만, 재생 뷰어용)")
     a = ap.parse_args()
     train(a) if a.mode == "train" else test(a)
 

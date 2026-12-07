@@ -18,10 +18,12 @@ from .policies import all_baselines, extra_policies
 
 
 def parse_eps(text):
-    if "-" in text:
-        a, b = text.split("-")
-        return list(range(int(a), int(b) + 1))
-    return [int(x) for x in text.split(",")]
+    """'110-149', '190,200', '210-219,230-239' 모두 받는다 (순서 유지)."""
+    out = []
+    for part in filter(None, text.split(",")):
+        a, _, b = part.partition("-")
+        out.extend(range(int(a), int(b or a) + 1))
+    return out
 
 
 def run_one(policy, ep, seed):

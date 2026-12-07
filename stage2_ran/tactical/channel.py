@@ -69,6 +69,7 @@ class TacticalQuadrigaChannel(QuadrigaChannel):
             self.current_episode_number = episode_number
             if self.file is not None:
                 self.file.close()
+            assoc = C.source_episode(assoc)   # 노드 고정 에피소드는 같은 배치의 정상 에피소드 채널을 씀
             self.file = h5py.File(f"{self.channels_path}assoc_{assoc}/ep_{ep}/target_cell_power.mat", "r")
         gain = np.array(self.file["target_cell_power"][step_number, :, :, :, :])
         gain = np.squeeze(gain.transpose())[:, :C.NUM_RBS]         # (UE, RB), 채널 파일은 135 RB

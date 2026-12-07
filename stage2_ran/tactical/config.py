@@ -113,6 +113,17 @@ LOADS = {
     "mid2":   {"ues": {"C2": 5, "UxV_Control": 5, "ISR_Video": 10, "AIoT_Sensor": 2},
                "total_mbps": {"C2": 9.8, "UxV_Control": 12.6, "ISR_Video": 120.0, "AIoT_Sensor": 12.0}},
 }
+# 노드 수 고정 부하 (2026-12-07 추가, docs/05 1절 "A. 노드 고정, 노드당 요구량 증가"):
+#   단말 수는 정상(13대: 4/4/4/1) 그대로 두고, 슬라이스별 총 트래픽만 중간1·중간2·고부하와 같게 맞춘다.
+#   -> 노드 수 증가형(mid1·mid2·high)과 총 요구량이 같아 "같은 부하, 다른 구성"을 비교할 수 있다.
+#   처리량 요구(ISR 12, AIoT 5 Mbps)는 단말당 트래픽과 같은 배율로 올린다 (영상 화질 향상 = 요구 처리량 증가).
+#   올리지 않으면 ISR 단말이 24~36 Mbps 를 보내도 12 Mbps 만 넘으면 충족으로 판정된다.
+for _src, _dst in (("mid1", "fix_mid1"), ("mid2", "fix_mid2"), ("high", "fix_high")):
+    _ues = dict(LOADS["normal"]["ues"])
+    _tot = dict(LOADS[_src]["total_mbps"])
+    LOADS[_dst] = {"ues": _ues, "total_mbps": _tot,
+                   "req_scale": {n: (_tot[n] / _ues[n]) / (LOADS["normal"]["total_mbps"][n] / _ues[n])
+                                 for n in ("ISR_Video", "AIoT_Sensor")}}
 # 트래픽 배율. 1.0 = 논문 4.2절 값 그대로. (하향·100 MHz·500 m 때 2.08, 상향·100 MHz·250 m 면 약 2.82 필요)
 # 1.0 이 아니면 처리량 요구값에도 같은 배율이 곱해진다 (association.py).
 TRAFFIC_SCALE = 1.0
@@ -141,12 +152,25 @@ def episode_plan(seed: int = 2026) -> dict:
         plan[ep] = ("test3", "mid1")
     for ep in range(200, 210):
         plan[ep] = ("test3", "mid2")
+    # 노드 수 고정 시험 (2026-12-07 추가): 정상 시험 에피소드 110~129 와 같은 단말 배치·채널을 쓰고 트래픽만 키움
+    #   210~229 fix_mid1, 230~249 fix_mid2, 250~269 fix_high (각각 110~129 에 1:1 대응)
+    for ep, (load, src) in FIX_EPISODES.items():
+        plan[ep] = ("test4", load)
     return plan
 
 
-# 원저자 연관 모듈은 episode % NUM_EPISODES 로 시나리오를 고르므로 150 이상을 쓰려면 함께 늘려야 함
-# (0~149 는 나머지가 그대로라 기존 실험에 영향 없음)
-NUM_EPISODES = 210
+FIX_EPISODES = {210 + 20 * i + k: (load, 110 + k)
+                for i, load in enumerate(("fix_mid1", "fix_mid2", "fix_high")) for k in range(20)}
+
+
+def source_episode(ep: int) -> int:
+    """채널·단말 배치를 빌려 올 에피소드 번호 (노드 고정 에피소드는 같은 배치의 정상 에피소드, 나머지는 자기 자신)."""
+    return FIX_EPISODES[ep][1] if ep in FIX_EPISODES else ep
+
+
+# 원저자 연관 모듈은 episode % NUM_EPISODES 로 시나리오를 고르므로 새 에피소드를 쓰려면 함께 늘려야 함
+# (기존 에피소드 번호보다 크기만 하면 나머지가 그대로라 기존 실험에 영향 없음)
+NUM_EPISODES = 270
 
 # ---------------------------------------------------------------- 스펙트럼 효율 매핑
 # 절단 섀넌 (3GPP TR 36.942 Annex A): 0 (SINR < -10 dB), alpha*log2(1+SINR), 최대 ThrMAX.

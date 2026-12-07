@@ -23,7 +23,7 @@ MC_CAPACITY = 5.8 * 27  # 몬테카를로 셀 용량 (Mbps)
 
 
 def episode_stats(ep):
-    path = f"{NAHUM}/mult_slice_channel_generation/results/{C.SCENARIO}/freq_channel/assoc_{ep}/ep_0/target_cell_power.mat"
+    path = f"{NAHUM}/mult_slice_channel_generation/results/{C.SCENARIO}/freq_channel/assoc_{C.source_episode(ep)}/ep_0/target_cell_power.mat"
     g = np.squeeze(h5py.File(path, "r")["target_cell_power"][()])[:, :C.NUM_RBS]  # (time, rb, ue)
     a = np.load(f"{NAHUM}/associations/data/{C.SCENARIO}/ep_{ep}.npz", allow_pickle=True)
     active = a["hist_basestation_ue_assoc"][0, 0] > 0

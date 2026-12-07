@@ -25,7 +25,8 @@ from .association import TacticalAssociation  # noqa: E402
 
 
 def generate(ep: int, load: str, out_dir: str, seed: int):
-    rng = np.random.default_rng(seed + ep)
+    # 노드 고정 에피소드는 대응하는 정상 에피소드와 같은 난수 -> 같은 단말 번호·슬라이스 배정 (채널을 그대로 씀)
+    rng = np.random.default_rng(seed + C.source_episode(ep))
     ues = UEs(C.MAX_UES, np.repeat(100, C.MAX_UES), np.repeat(1024, C.MAX_UES), np.repeat(100, C.MAX_UES))
     assoc = TacticalAssociation(ues, C.MAX_UES, 1, C.MAX_SLICES, rng, generator_mode=True, load=load)
     bs_ue = np.zeros((1, C.MAX_UES))
